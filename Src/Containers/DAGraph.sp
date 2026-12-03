@@ -2,7 +2,7 @@ package DAGraph
 
 import Array
 
-state DANode<Data>
+state DAGNode<Data>
 {
 	data: Data,
 }

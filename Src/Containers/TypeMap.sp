@@ -1,20 +1,20 @@
-package ECS
+package TypeMap
 
 import Arena
 
-state SingletonComponentMap
+state TypeMap
 {
 	typePtrMap := Map<*_Type, *void>(),
 	arena := Arena()
 }
 
-SingletonComponentMap::delete
+TypeMap::delete
 {
 	delete this.typePtrMap;
 	delete this.arena;
 }
 
-SingletonComponentMap::Insert<Type>(value: Type)
+TypeMap::Insert<Type>(value: Type)
 {
 	type := #typeof Type;
 	if (this.typePtrMap.Has(type))
@@ -28,13 +28,13 @@ SingletonComponentMap::Insert<Type>(value: Type)
 	this.typePtrMap.Insert(type, valuePtr);
 }
 
-bool SingletonComponentMap::Has<Type>()
+bool TypeMap::Has<Type>()
 {
 	type := #typeof Type;
 	return this.typePtrMap.Has(type);
 }
 
-*Type SingletonComponentMap::Get<Type>()
+*Type TypeMap::Get<Type>()
 {
 	type := #typeof Type;
 	return this.typePtrMap[type]~;

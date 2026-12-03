@@ -970,11 +970,9 @@ VulkanRenderer::MeshUpdated(sceneEntity: SceneEntity, mesh: *Mesh)
 
 	index := batch.meshes.SortedInsert(
 		drawMesh, 
-		::byte(left: VulkanDrawMesh, right: VulkanDrawMesh) 
+		::int(left: VulkanDrawMesh, right: VulkanDrawMesh) 
 		{
-			if (left.meshHandle < right.meshHandle) return -1;
-			if (left.meshHandle > right.meshHandle) return 1;
-			return 0;
+			return left.meshHandle as int - right.meshHandle as int;
 		}
 	);
 	if (index < batch.dirtyIndex) batch.dirtyIndex = index;
@@ -1005,23 +1003,23 @@ VulkanRendererComponent := ECS.RegisterComponent<VulkanRenderer>(
 	ComponentKind.Sparse
 );
 
-VulkanDrawSystem := ECS.RegisterSystem(
-	::(scene: Scene, dt: float) 
-	{
-		for (ec in scene.Iterate<VulkanRenderer>())
-		{
-			renderer := ec.component;
-			renderer.Draw(scene@);
-		}
-	},
-	SystemStep.Draw
-);
+// VulkanDrawSystem := ECS.RegisterSystem(
+// 	::(scene: Scene, dt: float) 
+// 	{
+// 		for (ec in scene.Iterate<VulkanRenderer>())
+// 		{
+// 			renderer := ec.component;
+// 			renderer.Draw(scene@);
+// 		}
+// 	},
+// 	SystemStep.Draw
+// );
 
-VulkanDrawCleanupSystem := ECS.RegisterFrameSystem(
-	::(dt: float) 
-	{
-		vulkanInstance.resourceTables.ReleaseTrackedResources();
-		vulkanInstance.resourceManager.ReleaseRetired();
-	},
-	FrameSystemStep.End
-);
+// VulkanDrawCleanupSystem := ECS.RegisterFrameSystem(
+// 	::(dt: float) 
+// 	{
+// 		vulkanInstance.resourceTables.ReleaseTrackedResources();
+// 		vulkanInstance.resourceManager.ReleaseRetired();
+// 	},
+// 	FrameSystemStep.End
+// );

@@ -73,7 +73,7 @@ bool MultipleConsumerQueue::TryEnqueue(item: Type)
 		slot := this.slots[this.Index(head)];
 		if (this.Turn(head) * 2 == slot.turn.atomic.Load(MemoryOrder.Acquire)) 
 		{
-			if (this.head.atomic.CompareExchange(head@, head + 1))
+			if (this.head.atomic.CompareExchangeWeak(head@, head + 1))
 			{
 				slot.item = item;
 				slot.turn.atomic.Store(this.Turn(head) * 2 + 1, MemoryOrder.Release);
@@ -112,7 +112,7 @@ bool MultipleConsumerQueue::TryDequeue(item: *Type)
 		slot := this.slots[this.Index(tail)];
 		if (this.Turn(tail) * 2 + 1 == slot.turn.atomic.Load(MemoryOrder.Acquire))
 		{
-			if (this.tail.atomic.CompareExchange(tail@, tail + 1))
+			if (this.tail.atomic.CompareExchangeWeak(tail@, tail + 1))
 			{
 				item~ = slot.item;
 				slot.turn.atomic.Store(this.Turn(tail) * 2 + 2, MemoryOrder.Release);

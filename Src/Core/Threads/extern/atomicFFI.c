@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stdatomic.h>
 
-#ifdef WIN32
+#ifdef _WIN32
 	#define _export __declspec(dllexport)
 	#define _decl __cdecl
 #elif __unix__
@@ -160,6 +160,43 @@ _export _Bool _decl atomic_compare_exchange_strong_u64(volatile atomic_ullong* o
 _export _Bool _decl atomic_compare_exchange_strong_ptr(volatile atomic_uintptr_t* obj, atomic_uintptr_t* expected, atomic_uintptr_t value, memory_order succeed, memory_order fail)
 {
 	return atomic_compare_exchange_strong_explicit(obj, expected, value, succeed, fail);
+}
+
+_export _Bool _decl atomic_compare_exchange_weak_i8(volatile atomic_char* obj, int8_t* expected, int8_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
+}
+_export _Bool _decl atomic_compare_exchange_weak_i16(volatile atomic_short* obj, int16_t* expected, int16_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
+}
+_export _Bool _decl atomic_compare_exchange_weak_i32(volatile atomic_int* obj, int32_t* expected, int32_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
+}
+_export _Bool _decl atomic_compare_exchange_weak_i64(volatile atomic_llong* obj, int64_t* expected, int64_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
+}
+_export _Bool _decl atomic_compare_exchange_weak_u8(volatile atomic_uchar* obj, uint8_t* expected, uint8_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
+}
+_export _Bool _decl atomic_compare_exchange_weak_u16(volatile atomic_ushort* obj, uint16_t* expected, uint16_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
+}
+_export _Bool _decl atomic_compare_exchange_weak_u32(volatile atomic_uint* obj, uint32_t* expected, uint32_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
+}
+_export _Bool _decl atomic_compare_exchange_weak_u64(volatile atomic_ullong* obj, uint64_t* expected, uint64_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
+}
+_export _Bool _decl atomic_compare_exchange_weak_ptr(volatile atomic_uintptr_t* obj, atomic_uintptr_t* expected, atomic_uintptr_t value, memory_order succeed, memory_order fail)
+{
+	return atomic_compare_exchange_weak_explicit(obj, expected, value, succeed, fail);
 }
 
 _export int8_t _decl atomic_fetch_add_i8(volatile atomic_char* obj, int8_t value, memory_order order)

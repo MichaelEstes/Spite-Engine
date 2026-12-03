@@ -1,5 +1,7 @@
 package SizedArray
 
+import Array
+
 state SizedArray<Type, Capacity>
 {
 	count: uint,
@@ -49,4 +51,39 @@ uint32 SizedArray::Add(item: Type)
 SizedArray::Clear()
 {
 	this.count = 0;
+}
+
+uint SizedArray::SortedInsert(item: Type, compare: ::int(Type, Type))
+{
+	add := ::uint(item: Type, arr: *SizedArray<Type, Capacity>)
+	{
+		return arr.Add(item);
+	};
+
+	expand := ::*Type(arr: *SizedArray<Type, Capacity>) 
+	{
+		assert false "SizedArray::SortedInsert Cannot expand fixed sized array";
+		return null;
+	};
+
+	return SortedInsert<Type, uint>(
+		this.mem[0]@,
+		this.count@,
+		Capacity,
+		item,
+		compare,
+		add,
+		expand,
+		this@
+	);
+}
+
+bool SizedArray::SortedRemove(item: Type, compare: ::int(Type, Type))
+{
+	return SortedRemove<Type, uint>(
+		this.mem[0]@,
+		this.count@,
+		item,
+		compare
+	);
 }

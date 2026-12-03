@@ -45,6 +45,16 @@ extern
 	bool atomic_compare_exchange_strong_u64(obj: *uint64, expected: *uint64, value: uint64, succeed: MemoryOrder, fail: MemoryOrder);
 	bool atomic_compare_exchange_strong_ptr(obj: *uint,   expected: *uint,   value: uint,   succeed: MemoryOrder, fail: MemoryOrder);
 	
+	bool atomic_compare_exchange_weak_i8 (obj: *byte,   expected: *byte,   value: byte,   succeed: MemoryOrder, fail: MemoryOrder);
+	bool atomic_compare_exchange_weak_i16(obj: *int16,  expected: *int16,  value: int16,  succeed: MemoryOrder, fail: MemoryOrder);
+	bool atomic_compare_exchange_weak_i32(obj: *int32,  expected: *int32,  value: int32,  succeed: MemoryOrder, fail: MemoryOrder);
+	bool atomic_compare_exchange_weak_i64(obj: *int64,  expected: *int64,  value: int64,  succeed: MemoryOrder, fail: MemoryOrder);
+	bool atomic_compare_exchange_weak_u8 (obj: *ubyte,  expected: *ubyte,  value: ubyte,  succeed: MemoryOrder, fail: MemoryOrder);
+	bool atomic_compare_exchange_weak_u16(obj: *uint16, expected: *uint16, value: uint16, succeed: MemoryOrder, fail: MemoryOrder);
+	bool atomic_compare_exchange_weak_u32(obj: *uint32, expected: *uint32, value: uint32, succeed: MemoryOrder, fail: MemoryOrder);
+	bool atomic_compare_exchange_weak_u64(obj: *uint64, expected: *uint64, value: uint64, succeed: MemoryOrder, fail: MemoryOrder);
+	bool atomic_compare_exchange_weak_ptr(obj: *uint,   expected: *uint,   value: uint,   succeed: MemoryOrder, fail: MemoryOrder);
+
 	byte atomic_fetch_add_i8   (obj: *byte,   value: byte,   order: MemoryOrder);
 	int16 atomic_fetch_add_i16 (obj: *int16,  value: int16,  order: MemoryOrder);
 	int32 atomic_fetch_add_i32 (obj: *int32,  value: int32,  order: MemoryOrder);
@@ -341,6 +351,49 @@ bool Atomic::CompareExchange(expected: *Type, value: Type, succeed: MemoryOrder 
 		}
 		
 		return atomic_compare_exchange_strong_ptr;
+	}
+
+	return cmpexch(this.value@, expected, value, succeed, fail);
+}
+
+bool Atomic::CompareExchangeWeak(expected: *Type, value: Type, succeed: MemoryOrder = MemoryOrder.Sequential, fail: MemoryOrder = MemoryOrder.Sequential)
+{
+	cmpexch := #compile ::bool(*Type, *Type, Type, MemoryOrder, MemoryOrder) {
+		type := #typeof Type;
+		_CheckValidAtomicType(type);
+		typeKind := type.kind;
+		typeUnion := type.type;
+		
+		if(typeKind == _TypeKind.PrimitiveType)
+		{
+			switch (typeUnion.primitive.primitiveKind)
+			{
+				case (_PrimitiveKind.Bool) return atomic_compare_exchange_weak_u8;
+				case (_PrimitiveKind.Byte) 
+				{
+					if (typeUnion.primitive.isSigned) return atomic_compare_exchange_weak_i8;
+					return atomic_compare_exchange_weak_u8;
+				}
+				case (_PrimitiveKind.I16)
+				{
+					if (typeUnion.primitive.isSigned) return atomic_compare_exchange_weak_i16;
+					return atomic_compare_exchange_weak_u16;
+				}
+				case (_PrimitiveKind.I32)
+				{
+					if (typeUnion.primitive.isSigned) return atomic_compare_exchange_weak_i32;
+					return atomic_compare_exchange_weak_u32;
+				}
+				case (_PrimitiveKind.I64) continue;
+				case (_PrimitiveKind.Int)
+				{
+					if (typeUnion.primitive.isSigned) return atomic_compare_exchange_weak_i64;
+					return atomic_compare_exchange_weak_u64;
+				}
+			}
+		}
+		
+		return atomic_compare_exchange_weak_ptr;
 	}
 
 	return cmpexch(this.value@, expected, value, succeed, fail);

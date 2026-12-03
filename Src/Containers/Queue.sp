@@ -56,3 +56,8 @@ Queue::SizeTo(capacity: uint)
 	this.mem.Resize(capacity, this.capacity);
 	this.capacity = capacity;
 }
+
+Queue::Clear()
+{
+	this.count = 0;
+}

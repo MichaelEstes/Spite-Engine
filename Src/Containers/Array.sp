@@ -3,7 +3,7 @@ package Array
 int32 DefaultResizeFunc(capacity: int32) => (capacity + 1) * 2;
 int32 InvalidResizeFunc(capacity: int32)
 {
-	assert false, "Array:: Resize called on non resizable array"
+	assert false, "Array::Resize called on non resizable array"
 	return 0;
 }
 
@@ -195,7 +195,12 @@ bool Array::Has(item: Type, equals: ::bool(Type, Type) = DefaultEqual<Type>)
 
 Array::Expand()
 {
-	this.SizeTo((this.capacity + 1) * 2);
+	this.SizeTo(ResizeFunc(this.capacity));
+}
+
+Array::ExpandTo(size: uint32)
+{
+	if (size > this.capacity) this.SizeTo(size);
 }
 
 Array::ExpandAtLeastTo(size: uint32)
@@ -227,13 +232,13 @@ Array<Type> Array::Copy(valCopy: ::Type(Type) = ::Type(val: Type) => val)
 	return arr;
 }
 
-Array::Sort(compare: ::byte(Type, Type))
+Array::Sort(compare: ::int(Type, Type))
 {
 	depthLimit := Log2Floor(this.count) * 2;
 	this.IntroSort(0, this.count, depthLimit, compare);
 }
 
-Array::QuickSort(low: uint32, high: uint32, compare: ::byte(Type, Type))
+Array::QuickSort(low: uint32, high: uint32, compare: ::int(Type, Type))
 {
 	if (high - low < 2) return;
 
@@ -254,7 +259,7 @@ Array::QuickSort(low: uint32, high: uint32, compare: ::byte(Type, Type))
 	this.QuickSort(i + 1, high, compare);
 }
 
-Array::IntroSort(low: uint32, high: uint32, depthLimit: uint32, compare: ::byte(Type, Type))
+Array::IntroSort(low: uint32, high: uint32, depthLimit: uint32, compare: ::int(Type, Type))
 {
 	if (high - low < 2) return;
 
@@ -287,7 +292,7 @@ Array::IntroSort(low: uint32, high: uint32, depthLimit: uint32, compare: ::byte(
 	this.IntroSort(i + 1, high, depthLimit - 1, compare);
 }
 
-Array::InsertionSort(low: uint32, high: uint32, compare: ::byte(Type, Type))
+Array::InsertionSort(low: uint32, high: uint32, compare: ::int(Type, Type))
 {
 	for (i := low + 1 .. high)
 	{
@@ -302,7 +307,7 @@ Array::InsertionSort(low: uint32, high: uint32, compare: ::byte(Type, Type))
 	}
 }
 
-Array::HeapSort(low: uint32, high: uint32, compare: ::byte(Type, Type))
+Array::HeapSort(low: uint32, high: uint32, compare: ::int(Type, Type))
 {
 	n := high - low;
 
@@ -322,7 +327,7 @@ Array::HeapSort(low: uint32, high: uint32, compare: ::byte(Type, Type))
 	}
 }
 
-Array::SiftDown(low: uint32, start: uint32, n: uint32, compare: ::byte(Type, Type))
+Array::SiftDown(low: uint32, start: uint32, n: uint32, compare: ::int(Type, Type))
 {
 	root := start;
 	while (root * 2 + 1 < n)
@@ -349,7 +354,7 @@ Array::Swap(left: uint32, right: uint32)
 	this[right] = temp;
 }
 
-uint32 Array::SortedInsert(item: Type, compare: ::byte(Type, Type))
+uint32 Array::SortedInsert(item: Type, compare: ::int(Type, Type))
 {
 	if (this.count && compare(this[this.count - 1], item) <= 0)
 	{
@@ -379,7 +384,7 @@ uint32 Array::SortedInsert(item: Type, compare: ::byte(Type, Type))
 	return low;
 }
 
-uint32 Array::SortedInsertUnique(item: Type, compare: ::byte(Type, Type))
+uint32 Array::SortedInsertUnique(item: Type, compare: ::int(Type, Type))
 {
 	if (!this.count || compare(this[this.count - 1], item) < 0)
 	{
@@ -411,7 +416,7 @@ uint32 Array::SortedInsertUnique(item: Type, compare: ::byte(Type, Type))
 	return low;
 }
 
-bool Array::SortedRemove(item: Type, compare: ::byte(Type, Type))
+bool Array::SortedRemove(item: Type, compare: ::int(Type, Type))
 {
 	low := uint32(0);
 	high := this.count;

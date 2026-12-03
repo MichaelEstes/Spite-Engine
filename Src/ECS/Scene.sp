@@ -4,6 +4,7 @@ import Array
 import ArrayView
 import SparseSet
 import MultipleConsumerQueue
+import TypeMap
 import Atomic
 import Mutex
 
@@ -22,7 +23,7 @@ state Scene
 	entityComponents := SparseSet<Array<Component>>(),
 	entityTagComponents := SparseSet<Array<TagComponent>>(),
 
-	singletonComponents := SingletonComponentMap(),
+	singletonComponents := TypeMap(),
 	currEntity := Atomic<uint32>(uint32(1)),
 	id: uint16
 }
@@ -149,11 +150,9 @@ Scene::AddEntityComponent(entity: Entity, component: Component) =>
 {
 	this.entityComponents.Get(entity.id).SortedInsertUnique(
 		component, 
-		::byte(left: Component, right: Component) 
+		::int(left: Component, right: Component) 
 		{
-			if (left.id < right.id) return -1;
-			if (left.id > right.id) return 1;
-			return 0;
+			return left.id as int - right.id as int;
 		}
 	);
 }
@@ -162,11 +161,9 @@ Scene::RemoveEntityComponent(entity: Entity, component: Component) =>
 {
 	this.entityComponents.Get(entity.id).SortedRemove(
 		component,
-		::byte(left: Component, right: Component) 
+		::int(left: Component, right: Component) 
 		{
-			if (left.id < right.id) return -1;
-			if (left.id > right.id) return 1;
-			return 0;
+			return left.id as int - right.id as int;
 		}
 	);
 }
@@ -175,11 +172,9 @@ Scene::AddEntityTagComponent(entity: Entity, component: TagComponent) =>
 {
 	this.entityTagComponents.Get(entity.id).SortedInsertUnique(
 		component, 
-		::byte(left: TagComponent, right: TagComponent) 
+		::int(left: TagComponent, right: TagComponent) 
 		{
-			if (left.id < right.id) return -1;
-			if (left.id > right.id) return 1;
-			return 0;
+			return left.id as int - right.id as int;
 		}
 	);
 }
@@ -188,11 +183,9 @@ Scene::RemoveEntityTagComponent(entity: Entity, component: TagComponent) =>
 {
 	this.entityTagComponents.Get(entity.id).SortedRemove(
 		component,
-		::byte(left: TagComponent, right: TagComponent) 
+		::int(left: TagComponent, right: TagComponent) 
 		{
-			if (left.id < right.id) return -1;
-			if (left.id > right.id) return 1;
-			return 0;
+			return left.id as int - right.id as int;
 		}
 	);
 }

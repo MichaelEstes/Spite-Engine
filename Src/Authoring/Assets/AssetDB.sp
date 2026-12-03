@@ -16,7 +16,7 @@ state AssetDBItem
     localPath: string,
     uuid: [16]byte,
     ext: [8]byte,
-    associated: Array<AssetDbItem>,
+    associated: Array<AssetDBItem>,
     kind: AssetDBItemKind
 }
 
