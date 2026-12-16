@@ -53,17 +53,21 @@ state BindingLayout
 
 state BindingSetItem
 {
+    info: ?{
+        buffer: {
+            buffer: Buffer,
+            offset: uint64,
+            range: uint64
+        },
+        image: {
+            view: ImageView,
+            sampler: Sampler
+        }
+    },
+
     slot: uint32,
     arrayElement: uint32,
-    type: BindingType,
-
-    buffer: Buffer,
-    offset: uint64,
-    range: uint64,
-
-    view: ImageView,
-
-    sampler: Sampler
+    type: BindingType
 }
 
 state BindingSetDesc

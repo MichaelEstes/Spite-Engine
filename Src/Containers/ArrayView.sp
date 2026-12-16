@@ -1,5 +1,7 @@
 package ArrayView
 
+import Array
+
 state ArrayView<Type>
 {
 	start: *Type,
@@ -13,6 +15,12 @@ ArrayView::(start: *Type, count: uint)
 }
 
 ArrayView::(arr: []Type)
+{
+	this.start = arr[0]@;
+	this.count = arr.count;
+}
+
+ArrayView::(arr: Array<Type>)
 {
 	this.start = arr[0]@;
 	this.count = arr.count;
@@ -46,4 +54,15 @@ bool ArrayView::next(it: Iterator)
 ref Type ArrayView::current(it: Iterator)
 {
 	return this.start[it.index]~;
+}
+
+bool ArrayView::Has(item: Type, equals: ::bool(Type, Type) = DefaultEqual<Type>)
+{
+	for (i .. this.count)
+	{
+		arrItem := this[i];
+		if (equals(arrItem, item)) return true;
+	}
+
+	return false;
 }

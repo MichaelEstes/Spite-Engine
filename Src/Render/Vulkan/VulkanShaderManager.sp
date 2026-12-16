@@ -64,12 +64,11 @@ CreateShaderItem(device: *VkDevice_T, compiled: string, item: *ShaderItem)
 	item.shaderStageInfo = shaderStageInfo;
 }
 
-ShaderResourceManager := Resource.CreateResourceManager<ShaderResourceArg>(
+ShaderResourceManager := Resource.CreateResourceManager(
 	['v', 'k', 's', 'h'],
-	::(manager: *ResourceManager<ShaderResourceArg>) {
+	::(manager: *ResourceManager) {
 		manager.RegisterResourceType<ShaderResource>(CreateShaderKey, ShaderManagerLoad);
 	},
-	::*_Type(param: *ShaderResourceArg) => return #typeof ShaderResource,
 	::(handle: ResourceHandle)
 	{
 		device := vulkanInstance.device;
@@ -103,7 +102,7 @@ ResourceHandle UseAssetDefShader(assetDefHandle: AssetDefHandle)
 	shaderParam := ShaderResourceArg();
 	shaderParam.assetDefHandle = assetDefHandle;
 
-	return ShaderResourceManager.LoadResource(shaderParam);
+	return ShaderResourceManager.LoadResource<ShaderResource>(shaderParam@);
 }
 
 state ComputeShaderResource
@@ -117,12 +116,11 @@ state ComputeShaderResourceArg
 	source: string
 }
 
-ComputeShaderResourceManager := Resource.CreateResourceManager<ComputeShaderResourceArg>(
+ComputeShaderResourceManager := Resource.CreateResourceManager(
 	['v', 'k', 'c', 's'],
-	::(manager: *ResourceManager<ComputeShaderResourceArg>) {
+	::(manager: *ResourceManager) {
 		manager.RegisterResourceType<ComputeShaderResource>(CreateComputeShaderKey, ComputeShaderManagerLoad);
 	},
-	::*_Type(param: *ComputeShaderResourceArg) => return #typeof ComputeShaderResource,
 	::(handle: ResourceHandle)
 	{
 		device := vulkanInstance.device;
@@ -163,5 +161,5 @@ ResourceHandle UseComputeShader(name: string, source: string)
 	param.name = name;
 	param.source = source;
 
-	return ComputeShaderResourceManager.LoadResource(param);
+	return ComputeShaderResourceManager.LoadResource<ComputeShaderResource>(param@);
 }

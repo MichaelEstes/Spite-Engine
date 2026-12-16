@@ -36,6 +36,11 @@ bool IsWrite(usage: UsageFlags) => usage & UsageFlags.Write;
 
 bool IsExternal(flags: ResourceStorageFlags) => flags & ResourceStorageFlags.External;
 
+bool IsPerFrame(flags: ResourceFlags) => flags & ResourceFlags.PerFrame;
+
+bool TimelinesDontOverlap(left: ResourceTimeline, right: ResourceTimeline) =>
+    left.lastRead < right.firstWrite || right.lastRead < left.firstWrite;
+
 int HandleCompare<HandleType>(left: HandleType, right: HandleType)
 {
     return left.handle as int - right.handle as int;
@@ -64,6 +69,32 @@ state ResourceDesc<Desc>
     flags: ResourceFlags
 }
 
+state ResourceRequirements
+{
+    memoryRequirements: GPUMemoryRequirements,
+    handle: uint32
+}
+
+state SubAllocation
+{
+    timeline: ResourceTimeline,
+    offset: uint32,
+    size: uint32
+}
+
+state AllocationBucket
+{
+    size: uint,
+    owner: SubAllocation,
+    aliasers: Array<SubAllocation>,
+    memoryIndex: uint32
+    offsetOfNonSuballocatedMemory: uint32
+}
+
+AllocationBucket::delete
+{
+    delete this.aliasers;
+}
 
 state RenderGraph
 {
@@ -95,9 +126,18 @@ state RenderGraph
     externalImages := SparseSet<Image>();
     externalBuffers := SparseSet<Buffer>();
 
+    images := SparseSet<Image>();
+    buffers := SparseSet<Buffer>();
+
+    frameImages := SparseSet<[FrameCount]Image>();
+    frameBuffers := SparseSet<[FrameCount]Buffer>();
+
+    memoryAllocations := HandleSet<GPUAllocHandle>();
+
     swapchainHandle: ImageHandle,
 
     currentPass: uint32,
+    frame: uint32,
 }
 
 RenderGraph::(device: *GPUDevice, passes: *Array<RenderPass>)
@@ -284,8 +324,210 @@ RenderGraph::WriteBuffer(handle: BufferHandle)
     );
 }
 
+RenderGraph::HandleAliasing<ResourceType, ResourceDescType, AllocatedResourceType>(
+    resourcesBySize: *Array<ResourceRequirements>, 
+    allocatedHandles: *Array<uint32>,
+    resources: *SparseSet<ResourceType>, 
+    frameResources: *SparseSet<[FrameCount]ResourceType>,
+    resourceHandles: *HandleSet<ResourceDesc<ResourceDescType>>,
+    resourceTimelines: *SparseSet<ResourceTimeline>,
+
+    allocResource: ::AllocatedResourceType(GPUAllocator, *GPUDevice, ResourceType),
+    allocResourceNoBind: ::GPUAllocHandle(GPUAllocator, *GPUDevice, ResourceType),
+    bindResource: ::(*GPUDevice, ResourceType, GPUMemory, uint64),
+)
+{
+    while (resourcesBySize.count)
+    {
+        current := resourcesBySize.Pop();
+
+        currentHandle := current.handle;
+
+        if (allocatedHandles.Has(currentHandle)) continue;
+
+        currentMemReq := current.memoryRequirements;
+        currentResourceDesc := resourceHandles.Get(currentHandle);
+        currentTimeline := resourceTimelines.Get(currentHandle);
+
+        if (IsPerFrame(currentResourceDesc.flags))
+        {
+            resourcesByFrame := frameResources.Get(currentHandle)~;
+            for (resource in resourcesByFrame)
+            {
+                allocResource(this.device.allocator, this.device, resource);
+            }
+
+            continue;
+        }
+
+        resource := resources.Get(currentHandle)~;
+        gpuAllocHandle := allocResourceNoBind(this.device.allocator, this.device, resource);
+        gpuMemoryRegion  := this.device.allocator.GetAllocationMemory(gpuAllocHandle);
+
+        bindResource(this.device, resource, gpuMemoryRegion.memory, gpuMemoryRegion.offset);
+
+        allocValue := this.memoryAllocations.GetNext();
+        allocValue.value~ = gpuAllocHandle; 
+        allocIndex := allocValue.handle;
+
+        owner := SubAllocation();
+        owner.timeline = currentTimeline~;
+        owner.size = currentMemReq.size;
+        owner.offset = gpuMemoryRegion.offset;
+
+        bucket := AllocationBucket();
+        bucket.memoryIndex = allocIndex;
+        bucket.size = currentMemReq.size;
+        bucket.owner = owner;
+        bucket.offsetOfNonSuballocatedMemory = owner.offset;
+
+        for (aliasCandidate in resourcesBySize)
+        {   
+            currentOffset := owner.offset;
+            candidateHandle := aliasCandidate.handle;
+            candidateMemReq := aliasCandidate.memoryRequirements;
+
+            if (allocatedHandles.Has(candidateHandle)) continue;
+
+            if ((currentMemReq.flags & candidateMemReq.flags) != currentMemReq.flags)
+                continue;
+            
+            candidateResourceDesc := resourceHandles.Get(candidateHandle);
+            if (IsPerFrame(candidateResourceDesc.flags)) continue;
+
+            candidateTimeline := resourceTimelines.Get(candidateHandle)~;
+
+            if (TimelinesDontOverlap(candidateTimeline, owner.timeline))
+            {
+                candidateResource := resources.Get(candidateHandle)~;
+                alignedOffset := align_up(currentOffset, candidateMemReq.alignment);
+                padding := alignedOffset - currentOffset;
+                candidateSize := padding + candidateMemReq.size;
+
+                // No suballocations, enough size, alias. Still check size here because of alignment
+                if (!bucket.aliasers.count && candidateSize <= bucket.size)
+                {
+                    toAlias := SubAllocation();
+                    toAlias.offset = alignedOffset;
+                    toAlias.timeline = candidateTimeline;
+                    toAlias.size = candidateMemReq.size;
+                    bucket.aliasers.Add(toAlias);
+
+                    bindResource(this.device, candidateResource, gpuMemoryRegion.memory, alignedOffset);
+                    allocatedHandles.Add(candidateHandle);
+                    
+                    bucket.offsetOfNonSuballocatedMemory = alignedOffset + candidateMemReq.size;
+
+                    continue;
+                }
+
+                aliased := false;
+
+                for (subAllocationIndex .. bucket.aliasers.count)
+                {
+                    suballocation := bucket.aliasers[subAllocationIndex];
+                    suballocationSize := suballocation.size;
+                    alignedOffsetAgainstSuballocation := align_up(suballocation.offset, candidateMemReq.alignment);
+                    paddingAgainstSuballocation := alignedOffsetAgainstSuballocation - suballocation.offset;
+                    
+                    candidateSizeAgainstSuballocation := paddingAgainstSuballocation + candidateMemReq.size;
+                    remainingSize := owner.size as int - 
+                                    (alignedOffsetAgainstSuballocation as int - owner.offset as int);
+
+                    if (candidateSizeAgainstSuballocation > remainingSize) continue;
+
+                    // Candidate doesn't overlap with suballocation
+                    if (TimelinesDontOverlap(candidateTimeline, suballocation.timeline))
+                    {
+                        canAlias := true;
+                        suballocationAggrSize := suballocationSize;
+                        
+                        // Check every other suballocation that touches needed memory for timeline overlap
+                        for (nestedSubAllocationIndex .. bucket.aliasers.count)
+                        {
+                            if (nestedSubAllocationIndex == subAllocationIndex) continue;
+
+                            nextAllocation := bucket.aliasers[nestedSubAllocationIndex];
+                            
+                            // Suballocation doesn't overlap with needed memory, right side
+                            if (nextAllocation.offset >= alignedOffsetAgainstSuballocation + candidateMemReq.size) continue;
+                            // Suballocation doesn't overlap with needed memory, left side
+                            if (nextAllocation.offset + nextAllocation.size <= alignedOffsetAgainstSuballocation) continue;
+
+                            suballocationAddedSize := nextAllocation.offset as int + nextAllocation.size as int - 
+                                                      (alignedOffsetAgainstSuballocation as int + suballocationAggrSize as int);
+
+                            if (TimelinesDontOverlap(candidateTimeline, nextAllocation.timeline))
+                            {
+                                if (suballocationAddedSize > 0) suballocationAggrSize += suballocationAddedSize;
+                                continue;
+                            }
+                            else
+                            {
+                                // Memory in this block is being used by resource with conflicting timeline
+                                canAlias = false;
+                                break;
+                            }
+                        }
+
+                        // No timeline overlap for all overlapping suballocations touching the needed memory
+                        if (canAlias)
+                        {
+                            // Maybe check if allocation memory is contiguous with non suballocated start and add that memory to suballocationAggrSize
+
+                            // Can fit in suballocation memory, alias
+                            if (candidateSizeAgainstSuballocation <= suballocationAggrSize)
+                            {
+                                toAlias := SubAllocation();
+                                toAlias.offset = alignedOffsetAgainstSuballocation;
+                                toAlias.timeline = candidateTimeline;
+                                toAlias.size = candidateMemReq.size;
+                                bucket.aliasers.Add(toAlias);
+
+                                bindResource(this.device, candidateResource, gpuMemoryRegion.memory, alignedOffsetAgainstSuballocation);
+                                allocatedHandles.Add(candidateHandle);
+
+                                bucket.offsetOfNonSuballocatedMemory = Math.Max(
+                                    bucket.offsetOfNonSuballocatedMemory,
+                                    alignedOffsetAgainstSuballocation + candidateMemReq.size
+                                );
+
+                                aliased = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // Check if memory can fit in a new suballocation
+                if (!aliased)
+                {
+                    nonSuballocatedStart := align_up(bucket.offsetOfNonSuballocatedMemory, candidateMemReq.alignment);
+                    nonSuballocatedRemaining := owner.size as int - (nonSuballocatedStart as int - owner.offset as int);
+
+                    if (candidateMemReq.size <= nonSuballocatedRemaining)
+                    {
+                        toAlias := SubAllocation();
+                        toAlias.offset = nonSuballocatedStart;
+                        toAlias.timeline = candidateTimeline;
+                        toAlias.size = candidateMemReq.size;
+                        bucket.aliasers.Add(toAlias);
+
+                        bindResource(this.device, candidateResource, gpuMemoryRegion.memory, nonSuballocatedStart);
+                        allocatedHandles.Add(candidateHandle);
+
+                        bucket.offsetOfNonSuballocatedMemory = nonSuballocatedStart + candidateMemReq.size;
+                    }
+                }
+            }
+        }
+    }
+}
+
 RenderGraph::Compile()
 {
+    log "Compiling Rendergraph";
+
     this.passOrder.Clear();
     this.passQueue.Clear();
 
@@ -370,8 +612,9 @@ RenderGraph::Compile()
         }
     }
 
-    for (passIndex in this.passOrder)
+    for (orderedIndex .. this.passOrder.count)
     {
+        passIndex := this.passOrder[orderedIndex];
         for (imageResource in this.passToImageMatrix[passIndex])
         {
             handle := imageResource.key;
@@ -382,14 +625,14 @@ RenderGraph::Compile()
             }
 
             timeline := this.imageTimelines.Get(handle);
-            if (IsRead(usage) && passIndex > timeline.lastRead)
+            if (IsRead(usage) && orderedIndex > timeline.lastRead)
             {
-                timeline.lastRead = passIndex;
+                timeline.lastRead = orderedIndex;
             }
 
-            if (IsWrite(usage) && passIndex < timeline.firstWrite)
+            if (IsWrite(usage) && orderedIndex < timeline.firstWrite)
             {
-                timeline.firstWrite = passIndex;
+                timeline.firstWrite = orderedIndex;
             }
         }
 
@@ -403,21 +646,135 @@ RenderGraph::Compile()
             }
 
             timeline := this.bufferTimelines.Get(handle);
-            if (IsRead(usage) && passIndex > timeline.lastRead)
+            if (IsRead(usage) && orderedIndex > timeline.lastRead)
             {
-                timeline.lastRead = passIndex;
+                timeline.lastRead = orderedIndex;
             }
 
-            if (IsWrite(usage) && passIndex < timeline.firstWrite)
+            if (IsWrite(usage) && orderedIndex < timeline.firstWrite)
             {
-                timeline.firstWrite = passIndex;
+                timeline.firstWrite = orderedIndex;
             }
         }
     }
+
+    resourceReqComp := ::int(left: ResourceRequirements, right: ResourceRequirements)
+    {
+        return left.memoryRequirements.size as int - right.memoryRequirements.size as int;
+    };
+
+    imagesBySize := Array<ResourceRequirements>();
+    for (imageHandle in this.imageResourceHandles)
+    {
+        handle := imageHandle.handle;
+        descValue := imageHandle.value;
+        desc := descValue.desc;
+        storageFlags := descValue.storageFlags;
+        flags := descValue.flags;
+
+        if (IsExternal(storageFlags)) continue;
+
+        memoryRequirements := GPUMemoryRequirements();
+
+        if (IsPerFrame(flags))
+        {
+            images := [FrameCount]Image;
+            for (i .. FrameCount)
+            {
+                images[i] = this.device.CreateImage(this.device, desc);
+            }
+            this.frameImages.Insert(handle, images);
+            memoryRequirements = this.device.GetImageMemoryRequirements(this.device, images[0]);
+        }
+        else
+        {
+            image := this.device.CreateImage(this.device, desc);
+            this.images.Insert(handle, image);
+            memoryRequirements = this.device.GetImageMemoryRequirements(this.device, image);
+        }
+
+        imagesBySize.SortedInsert(
+            ResourceRequirements:{memoryRequirements, handle}, 
+            resourceReqComp
+        );
+    }
+
+    buffersBySize := Array<ResourceRequirements>();
+    for (bufferHandle in this.bufferResourceHandles)
+    {
+        handle := bufferHandle.handle;
+        descValue := bufferHandle.value;
+        desc := descValue.desc;
+        storageFlags := descValue.storageFlags;
+        flags := descValue.flags;
+
+        if (IsExternal(storageFlags)) continue;
+
+        memoryRequirements := GPUMemoryRequirements();
+
+        if (IsPerFrame(flags))
+        {
+            buffers := [FrameCount]Buffer;
+            for (i .. FrameCount)
+            {
+                buffers[i] = this.device.CreateBuffer(this.device, desc);
+            }
+            this.frameBuffers.Insert(handle, buffers);
+            memoryRequirements = this.device.GetBufferMemoryRequirements(this.device, buffers[0]);
+        }
+        else
+        {
+            buffer := this.device.CreateBuffer(this.device, desc);
+            this.buffers.Insert(handle, buffer);
+            memoryRequirements = this.device.GetBufferMemoryRequirements(this.device, buffer);
+        }
+
+        buffersBySize.SortedInsert(
+            ResourceRequirements:{memoryRequirements, handle}, 
+            resourceReqComp
+        );
+    }
+
+    allocatedHandles := Array<uint32>();
+
+    defer 
+    {
+        delete imagesBySize;
+        delete buffersBySize;
+        delete allocatedHandles;
+    }
+
+    this.HandleAliasing<Image, ImageDesc, AllocatedImage>(
+        imagesBySize@,
+        allocatedHandles@,
+        this.images@,
+        this.frameImages@,
+        this.imageResourceHandles@,
+        this.imageTimelines@,
+        this.device.allocator.AllocImage,
+        this.device.allocator.AllocImageNoBind,
+        this.device.BindImageMemory
+    );
+
+    allocatedHandles.Clear();
+
+    this.HandleAliasing<Buffer, BufferDesc, AllocatedBuffer>(
+        buffersBySize@,
+        allocatedHandles@,
+        this.buffers@,
+        this.frameBuffers@,
+        this.bufferResourceHandles@,
+        this.bufferTimelines@,
+        this.device.allocator.AllocBuffer,
+        this.device.allocator.AllocBufferNoBind,
+        this.device.BindBufferMemory
+    );
 }
 
 ref Array<QueueType> RenderGraph::Execute(scene: Scene, rendererEntity: Entity, frame: uint32, swapchainImage: Image)
 {
+    this.frame = frame;
+
     this.beganCommands.Clear();
     graphicsCommands := this.commands~[frame].GetCommands(QueueType.Graphics);
 
@@ -437,10 +794,30 @@ ref Array<QueueType> RenderGraph::Execute(scene: Scene, rendererEntity: Entity, 
 
 Image RenderGraph::UseImage(handle: ImageHandle)
 {
-    return Image();
+    imageResource := this.imageResourceHandles.Get(handle.handle);
+    if (IsPerFrame(imageResource.flags))
+    {
+        return this.frameImages.Get(handle.handle)~[this.frame];
+    }
+    else if (IsExternal(imageResource.storageFlags))
+    {
+        return this.externalImages.Get(handle.handle)~;
+    }
+
+    return this.images.Get(handle.handle)~;
 }
 
-Buffer RenderGraph::UseBuffer(handle: ImageHandle)
+Buffer RenderGraph::UseBuffer(handle: BufferHandle)
 {
-    return Buffer();
+    bufferResource := this.bufferResourceHandles.Get(handle.handle);
+    if (IsPerFrame(bufferResource.flags))
+    {
+        return this.frameBuffers.Get(handle.handle)~[this.frame];
+    }
+    else if (IsExternal(bufferResource.storageFlags))
+    {
+        return this.externalBuffers.Get(handle.handle)~;
+    }
+
+    return this.buffers.Get(handle.handle)~;
 }

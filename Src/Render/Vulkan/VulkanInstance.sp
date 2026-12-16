@@ -384,7 +384,7 @@ InitializeVulkanInstance()
 		{
 			// log "Geometry variable update Vulkan Instance";
 			resourceManager := vulkanInstance.resourceManager;
-			resourceManager.UpdateGeometryVariable(update.mesh, update.index);
+			// resourceManager.UpdateGeometryVariable(update.mesh, update.index);
 		}
 	);
 
@@ -394,7 +394,7 @@ InitializeVulkanInstance()
 		{
 			// log "Geometry attribute update Vulkan Instance";
 			resourceManager := vulkanInstance.resourceManager;
-			resourceManager.UpdateGeometryAttribute(update.mesh, update.index);
+			// resourceManager.UpdateGeometryAttribute(update.mesh, update.index);
 		}
 	);
 
@@ -404,7 +404,7 @@ InitializeVulkanInstance()
 		{
 			// log "Material variable update Vulkan Instance";
 			resourceManager := vulkanInstance.resourceManager;
-			resourceManager.UpdateMaterialVariable(update.mesh, update.index);
+			// resourceManager.UpdateMaterialVariable(update.mesh, update.index);
 		}
 	);
 
@@ -414,7 +414,7 @@ InitializeVulkanInstance()
 		{
 			// log "Material texture update Vulkan Instance";
 			resourceManager := vulkanInstance.resourceManager;
-			resourceManager.UpdateMaterialTexture(update.mesh, update.index);
+			// resourceManager.UpdateMaterialTexture(update.mesh, update.index);
 		}
 	);
 

@@ -1,39 +1,33 @@
 package Resource
 
-state ResourceArg<ArgType>
+state ResourceArg<Type = any>
 {
-	manager: *ResourceManager<ArgType>,
-	arg: *ArgType,
+	manager: *ResourceManager,
+	arg: *Type,
 	key: ResourceKey,
 	handle: ResourceHandle,
 }
 
-state ResourceOrSubresource<Type>
-{
-    val: ?{
-        resource: Resource<Type>,
-        subResource: SubResource<Type>
-    }
-}
-
-state ResourceManager<ArgType>
+state ResourceManager
 {
     resourceKeyToHandle := Map<ResourceKey, ResourceHandle, HashResourceKey, ResourceKeyEquals>(),
+    resourceHandleToKey := Map<ResourceHandle, ResourceKey, HashResourceHandle, ResourceHandleEquals>(),
     resources := Map<*_Type, UntypedHandleSet>(),
 
     deleteCallbacks := Map<*_Type, ::(*any)>(),
     keyCallbacks := Map<*_Type, ::ResourceKey(*any)>(),
-    loadCallbacks := Map<*_Type, ::(*ResourceArg<any>, *ResourceOrSubresource<any>)>(),
+    loadCallbacks := Map<*_Type, ::(*ResourceArg<>, *Resource<any>)>(),
 
-    getResourceType: ::*_Type(*ArgType),
 	onRelease: ::(ResourceHandle),
+
+    subResources := HandleSet<Array<ResourceHandle>>();
 
 	id: uint32
 }
 
 ResourceManager::RegisterResourceType<Type>(
     createKey: ::ResourceKey(*any),
-    load: ::(*ResourceArg<any>, *Resource<Type>)
+    load: ::(*ResourceArg<>, *Resource<Type>)
 )
 {
     type := #typeof Type;
@@ -47,29 +41,16 @@ ResourceManager::RegisterResourceType<Type>(
     this.loadCallbacks.Insert(type, load);
 }
 
-ResourceManager::RegisterSubResourceType<Type>(
-    createKey: ::ResourceKey(*any),
-    load: ::(*ResourceArg<any>, *SubResource<Type>)
-)
+ResourceHandle ResourceManager::LoadResource<Type>(arg: *any, root: ResourceHandle = ResourceHandle())
 {
-    type := #typeof Type;
-
-    this.deleteCallbacks.Insert(type, ::(valPtr: *Type) {
-        delete valPtr~;
-    });
-    this.keyCallbacks.Insert(type, createKey);
-    this.loadCallbacks.Insert(type, load);
-}
-
-ResourceHandle ResourceManager::LoadResource(arg: ArgType)
-{
-    resourceType := this.getResourceType(arg@);
+    resourceType := #typeof Type;
     assert this.keyCallbacks.Has(resourceType), "Create key function missing for type";
     assert this.resources.Has(resourceType), "Resources set missing for type";
     assert this.loadCallbacks.Has(resourceType), "Load callback missing for type";
 
     createKeyFunc := this.keyCallbacks.Find(resourceType)~;
-	resourceKey := createKeyFunc(arg@);
+	resourceKey := createKeyFunc(arg);
+    resourceKey.root = root;
 
     if (this.resourceKeyToHandle.Has(resourceKey))
     {
@@ -92,16 +73,22 @@ ResourceHandle ResourceManager::LoadResource(arg: ArgType)
 	handle.id = resourceHandleValue.handle;
 	handle.manager = this.id;
 
-    resourceArg := ResourceArg<ArgType>();
+    resourceArg := ResourceArg<>();
     resourceArg.manager = this@;
-    resourceArg.arg = arg@;
+    resourceArg.arg = arg;
     resourceArg.key = resourceKey;
     resourceArg.handle = handle;
 
     loadFunc := this.loadCallbacks.Find(resourceType)~;
-    loadFunc(resourceArg@, resource as *ResourceOrSubresource<any>);
+    loadFunc(resourceArg@, resource);
 
     this.resourceKeyToHandle.Insert(resourceKey, handle);
+    this.resourceHandleToKey.Insert(handle, resourceKey);
+
+    if (root.Valid())
+    {
+        AddSubResource(root, handle);
+    }
 
     return handle;
 }
@@ -116,11 +103,11 @@ ResourceHandle ResourceManager::LoadResource(arg: ArgType)
     return resources.Get(handle.id) as *Resource<Type>;
 }
 
-*Resource<Type> ResourceManager::ReferenceResource<Type>(handle: ResourceHandle)
+ResourceManager::ReferenceResource(handle: ResourceHandle)
 {
-    resource := this.GetResource<Type>(handle);
+    if (!this.resources.Has(handle.type)) return;
+    resource := this.GetResource<any>(handle);
     if (resource) resource.refCount.Add(1);
-    return resource;
 }
 
 ResourceManager::DeleteResource(type: *_Type, val: *any)
@@ -134,8 +121,6 @@ ResourceManager::DeleteResource(type: *_Type, val: *any)
 
 ResourceManager::ReleaseResource(handle: ResourceHandle)
 {
-    assert !handle.parent.Valid(), "A sub-resource cannot be released";
-
     id := handle.id;
     type := handle.type;
 
@@ -150,138 +135,48 @@ ResourceManager::ReleaseResource(handle: ResourceHandle)
         if (this.onRelease) this.onRelease(handle);
 
         resourceKey := resource.key;
+        defer delete resourceKey;
+        subResourceHandle := resource.subResourceHandle;
         this.DeleteResource(type, resource.data@);
         
         resources.Remove(id);
         this.resourceKeyToHandle.Remove(resourceKey);
+        this.resourceHandleToKey.Remove(handle);
 
-        for (kv in resource.subResources)
+        if (subResourceHandle)
         {
-            subResourceType := kv.key~;
-            for (handleValue in kv.value)
+            subResources := this.subResources.Get(subResourceHandle);
+            if (subResources)
             {
-                subResource := handleValue.value as *SubResource<any>;
-                this.DeleteResource(subResourceType, subResource.data@);
+                for (subResource in subResources)
+                {
+                    ReleaseResourceRef(subResource);
+                }
+
+                delete subResources~;
+                this.subResources.Remove(subResourceHandle);
             }
         }
-
-        for (kv in resource.subResourceToHandle)
-        {
-            subResourceMap := kv.value~;
-
-            for (handleKV in subResourceMap)
-            {
-                key := handleKV.key~;
-                handle := handleKV.value;
-                if (handle.manager != this.id)
-                {
-                    ReleaseResourceRef(handle~);
-                }
-                else
-                {
-                    delete key;
-                }
-            }
-
-            delete subResourceMap;
-        }
-        resource.subResources.DeleteValues();
-        delete resource.subResourceToHandle;
-        delete resource.subResources;
     }
 }
 
-ResourceHandle ResourceManager::CreateSubResource<Type>(parent: ResourceHandle, arg: *any)
+ResourceManager::AddSubResource(root: ResourceHandle, child: ResourceHandle)
 {
-    subResourceType := #typeof Type;
-    subResourceSize := #sizeof SubResource<Type>;
-    assert this.keyCallbacks.Has(subResourceType), "Create key function missing for subresource type";
-    assert this.loadCallbacks.Has(subResourceType), "Load callback missing for subresource type";
+    dependencyType := child.type;
 
-    parentResource := this.GetResource<any>(parent);
+    parentResource := this.GetResource<any>(root);
+    dependencyResource := GetResource<any>(child);
 
-    if (!parentResource.subResourceToHandle.Has(subResourceType))
+    if (!parentResource.subResourceHandle)
     {
-        parentResource.subResourceToHandle.Insert(subResourceType, Map<ResourceKey, ResourceHandle, HashResourceKey, ResourceKeyEquals>());
-        parentResource.subResources.Insert(subResourceType, UntypedHandleSet(subResourceSize));
+        value := this.subResources.GetNext();
+        parentResource.subResourceHandle = value.handle;
     }
 
-    subResourceHandleMap := parentResource.subResourceToHandle.Find(subResourceType);
+    subResources := this.subResources.Get(parentResource.subResourceHandle);
+    subResources.Add(child);
 
-    createKeyFunc := this.keyCallbacks.Find(subResourceType)~;
-	subResourceKey := createKeyFunc(arg);
-
-    if (subResourceHandleMap.Has(subResourceKey))
-    {
-        handle := subResourceHandleMap.Find(subResourceKey)~;
-        delete subResourceKey;
-        return handle;
-    }
-
-    subResourceSet := parentResource.subResources.Find(subResourceType);
-    resourceHandleValue := subResourceSet.GetNext();
-
-    subResource := resourceHandleValue.value as *SubResource<Type>;
-    subResource~ = SubResource<Type>();
-    subResource.key = subResourceKey;
-
-    handle := ResourceHandle();
-    handle.type = subResourceType;
-	handle.id = resourceHandleValue.handle;
-	handle.manager = this.id;
-    handle.parent.type = parent.type;
-    handle.parent.id = parent.id;
-
-    resourceArg := ResourceArg<any>();
-    resourceArg.manager = this@;
-    resourceArg.arg = arg;
-    resourceArg.key = subResourceKey;
-    resourceArg.handle = handle;
-
-    loadFunc := this.loadCallbacks.Find(subResourceType)~;
-    loadFunc(resourceArg@, subResource as *ResourceOrSubresource<Type>);
-
-    subResourceHandleMap.Insert(subResourceKey, handle);
-
-    return handle;
-}
-
-*SubResource<Type> ResourceManager::GetSubResource<Type>(handle: ResourceHandle)
-{
-    parent := ResourceHandle();
-    parent.type = handle.parent.type;
-    parent.id = handle.parent.id;
-
-    parentResource := this.GetResource<any>(parent);
-    if (!parentResource) return null;
-    if (!parentResource.subResources.Has(handle.type)) return null;
-
-    subResources := parentResource.subResources[handle.type];
-    if (!subResources.Has(handle.id)) return null;
-
-    return subResources.Get(handle.id) as *SubResource<Type>;
-}
-
-ResourceManager::AddSubResource(parent: ResourceHandle, dependency: ResourceHandle)
-{
-    dependencyType := dependency.type;
-
-    parentResource := this.GetResource<any>(parent);
-    dependencyResource := GetResource<any>(dependency);
-
-    dependencyKey := dependencyResource.key;
-
-    if (!parentResource.subResourceToHandle.Has(dependencyType))
-    {
-        parentResource.subResourceToHandle.Insert(dependencyType, Map<ResourceKey, ResourceHandle, HashResourceKey, ResourceKeyEquals>());
-    }
-
-    subResourceHandleMap := parentResource.subResourceToHandle.Find(dependencyType);
-
-    if (subResourceHandleMap.Has(dependencyKey)) return;
-
-    TakeResourceRef<any>(dependency);
-    subResourceHandleMap.Insert(dependencyKey, dependency);
+    TakeResourceRef(child);
 }
 
 bool ResourceManager::ResourceHasReference(handle: ResourceHandle)

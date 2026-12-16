@@ -2,6 +2,7 @@ package Resource
 
 import Atomic
 import UntypedHandleSet
+import MurmurHash
 
 InvalidResourceHandle := ResourceHandle();
 
@@ -15,23 +16,53 @@ enum ResourceResult: uint32
 	Invalid
 }
 
+state ResourceHandle
+{
+    type: *_Type,
+
+    id: uint32,
+	manager: uint32
+}
+
+bool ResourceHandle::operator::==(right: ResourceHandle)
+{
+	return this.type == right.type &&
+		   this.id == right.id &&
+		   this.manager == right.manager;
+}
+
+bool ResourceHandle::Valid() => return this.id;
+
+uint HashResourceHandle(resourceHandle: ResourceHandle)
+{
+	return MHash<ResourceHandle>(resourceHandle);
+}
+
+bool ResourceHandleEquals(left: ResourceHandle, right: ResourceHandle)
+{
+	return left == right;
+}
+
 state ResourceKey
 {
+	root: ResourceHandle,
 	value: ?{
 		name: string,
 		id: uint
 	}
 }
 
-ResourceKey::(name: string)
+ResourceKey::(name: string, root: ResourceHandle = InvalidResourceHandle)
 {
 	assert name.count, "Resource keys cannot be empty";
+	this.root = root;
 	this.value.name = name;
 }
 
-ResourceKey::(id: uint)
+ResourceKey::(id: uint, root: ResourceHandle = InvalidResourceHandle)
 {
-	zero_out_bytes(this@, #sizeof ResourceKey);
+	this.root = root;
+	zero_out_bytes(this.value@, #sizeof this.value);
 	this.value.id = id;
 }
 
@@ -47,16 +78,19 @@ bool ResourceKey::IsString()
 
 uint HashResourceKey(resourceKey: ResourceKey)
 {
+	rootHash := HashResourceHandle(resourceKey.root);
 	if (resourceKey.IsString())
 	{
-		return DefaultHash<string>(resourceKey.value.name);
+		return DefaultHash<string>(resourceKey.value.name) ^ rootHash;
 	}
 
-	return resourceKey.value.id;
+	return MHash<ResourceKey>(resourceKey);
 }
 
 bool ResourceKeyEquals(left: ResourceKey, right: ResourceKey)
 {
+	if (!(left.root == right.root)) return false;
+
 	if (left.IsString())
 	{
 		if (right.IsString())
@@ -70,52 +104,12 @@ bool ResourceKeyEquals(left: ResourceKey, right: ResourceKey)
 	return left.value.id == right.value.id;
 }
 
-state ResourceRef
-{
-    type: *_Type,
-    id: uint32
-}
-
-bool ResourceRef::operator::==(right: ResourceRef)
-{
-	return this.type == right.type && this.id == right.id;
-}
-
-bool ResourceRef::Valid() => return this.id;
-
-state ResourceHandle
-{
-    parent: ResourceRef,
-
-    type: *_Type,
-    id: uint32,
-	manager: uint32
-}
-
-bool ResourceHandle::operator::==(right: ResourceHandle)
-{
-	return this.parent == right.parent &&
-		   this.type == right.type &&
-		   this.id == right.id &&
-		   this.manager == right.manager;
-}
-
-bool ResourceHandle::Valid() => return this.id;
-
-state SubResource<Type>
-{
-    key: ResourceKey,
-    data: Type
-}
-
 state Resource<Type>
 {
     key: ResourceKey,
     refCount: Atomic<uint32>,
     result: ResourceResult,
-
-    subResourceToHandle: Map<*_Type, Map<ResourceKey, ResourceHandle, HashResourceKey, ResourceKeyEquals>>,
-    subResources: Map<*_Type, UntypedHandleSet>,
+	subResourceHandle: uint32,
 
     data: Type 
 }

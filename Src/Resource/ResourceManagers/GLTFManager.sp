@@ -31,21 +31,21 @@ state GLTFResourceArg
 
 state GLTFAccessorArg
 {
-	gltf: *GLTF,
+	gltfResource: *GLTFResource,
 	data: *byte,
 	bufferView: uint32,
 	accessor: uint32
 }
 
-state GLTFDeinterleavedAccessor
+state GLTFAccessorResource
 {
-	mem: Allocator<byte>,
-	count: uint
+	view: ArrayView<byte>
+	deinterleaved: Array<byte>
 }
 
-GLTFDeinterleavedAccessor::delete
+GLTFAccessorResource::delete
 {
-	this.mem.Dealloc(this.count);
+	delete this.deinterleaved;
 }
 
 state GLTFTangentsArg
@@ -105,25 +105,173 @@ GLTFResource::delete
 	delete this.scenes;
 }
 
-GLTFResourceManager := Resource.CreateResourceManager<GLTFResourceArg>(
+state AccessorData
+{
+	view: ArrayView<byte>,
+	handle: ResourceHandle
+}
+
+ResourceKey CreateGLTFKey(param: *GLTFResourceArg) => ResourceKey(param.file.Copy());
+
+ResourceKey CreateGLTFAccessorKey(param: *GLTFAccessorArg) => ResourceKey((param.bufferView as uint << 32) | param.accessor);
+
+GLTFAccessorLoad(resourceArg: *ResourceArg<GLTFAccessorArg>, resource: *Resource<GLTFAccessorResource>)
+{
+	param := resourceArg.arg;
+
+	gltf := param.gltfResource.gltf;
+	gltfBufferView := gltf.bufferViews[param.bufferView];
+	hasAccessor := param.accessor != InvalidGLTFIndex;
+	data := param.data + gltfBufferView.byteOffset;
+
+	if (hasAccessor && gltfBufferView.byteStride != 0)
+	{
+		gltfAccessor := gltf.accessors[param.accessor];
+		byteStride := gltfBufferView.byteStride;
+
+		itemByteLength := GetAccessorItemByteLength(gltfAccessor);
+		itemByteCount := GetAccessorItemByteCount(gltfAccessor);
+		itemByteSize := itemByteLength * itemByteCount;
+		totalByteSize := gltfAccessor.count * itemByteSize;
+
+		deinterleaved := resource.data.deinterleaved;
+		deinterleaved.mem = Allocator<byte>();
+		deinterleaved.mem.Alloc(totalByteSize);
+		deinterleaved.count = totalByteSize;
+		deinterleaved.capacity = totalByteSize;
+
+		start := data + gltfAccessor.byteOffset;
+
+		for (i .. gltfAccessor.count)
+		{
+			itemOffset := i * byteStride;
+			itemStart := start + itemOffset;
+
+			for (j .. itemByteSize)
+			{
+				itemByte := itemStart + j;
+				deinterleaved.mem[(i * itemByteSize) + j]~ = itemByte~;
+			}
+		}
+
+		resource.data.deinterleaved = deinterleaved;
+		resource.data.view = ArrayView<byte>(resource.data.deinterleaved);
+	}
+	else
+	{
+		if (hasAccessor)
+		{
+			data = data + gltf.accessors[param.accessor].byteOffset;
+		}
+
+		resource.data.view = ArrayView<byte>(data, gltfBufferView.byteLength);
+	}
+
+	resource.result = ResourceResult.Loaded;
+}
+
+ResourceKey CreateGeneratedTangentsKey(param: *GLTFTangentsArg) => ResourceKey((param.meshIndex as uint << 32) | param.primitiveIndex);
+
+GeneratedTangentsLoad(resourceArg: *ResourceArg<GLTFTangentsArg>, resource: *Resource<GLTFGeneratedTangents>)
+{
+	param := resourceArg.arg;
+	primitive := param.primitive;
+
+	vertexCount := param.positionView.count;
+	positions := param.positionView.start as *Vec3;
+	normals := param.normalView.start as *Vec3;
+	uvs := param.uvView.start as *Vec2;
+
+	indices := primitive.geometry.indices.view;
+
+	indices16 := indices.start;
+	indices32 := indices.start as *uint32;
+	hasIndices := primitive.geometry.indexKind != IndexKind.None &&
+				  indices.count > 0;
+
+	indexCount := indices.count; 
+
+	tanAcc := ZeroedAllocator<Vec3>();
+	tanAcc.Alloc(vertexCount);
+	bitanAcc := ZeroedAllocator<Vec3>();
+	bitanAcc.Alloc(vertexCount);
+	defer {
+		tanAcc.Dealloc(vertexCount);
+		bitanAcc.Dealloc(vertexCount);
+	}
+
+	triangleCount := indexCount / 3;
+	for (tri .. triangleCount)
+	{
+		base := tri * 3;
+		i0 := base as uint;
+		i1 := (base + 1) as uint;
+		i2 := (base + 2) as uint;
+		if (hasIndices)
+		{
+			if (primitive.geometry.indexKind == IndexKind.I32)
+			{
+				i0 = indices32[base]~ as uint;
+				i1 = indices32[base + 1]~ as uint;
+				i2 = indices32[base + 2]~ as uint;
+			}
+			else
+			{
+				i0 = indices16[base]~ as uint;
+				i1 = indices16[base + 1]~ as uint;
+				i2 = indices16[base + 2]~ as uint;
+			}
+		}
+		edge1 := positions[i1]~ - positions[i0]~;
+		edge2 := positions[i2]~ - positions[i0]~;
+		duv1 := uvs[i1]~ - uvs[i0]~;
+		duv2 := uvs[i2]~ - uvs[i0]~;
+
+		invDet := 1.0 / (duv1.x * duv2.y - duv2.x * duv1.y);
+
+		tangent := (edge1 * duv2.y - edge2 * duv1.y) * invDet;
+		bitangent := (edge2 * duv1.x - edge1 * duv2.x) * invDet;
+
+		tanAcc[i0]~ = tanAcc[i0]~ + tangent;
+		tanAcc[i1]~ = tanAcc[i1]~ + tangent;
+		tanAcc[i2]~ = tanAcc[i2]~ + tangent;
+		bitanAcc[i0]~ = bitanAcc[i0]~ + bitangent;
+		bitanAcc[i1]~ = bitanAcc[i1]~ + bitangent;
+		bitanAcc[i2]~ = bitanAcc[i2]~ + bitangent;
+	}
+
+	tangents := resource.data;
+	tangents.mem = Allocator<Vec4>();
+	tangents.mem.Alloc(vertexCount);
+	tangents.count = vertexCount;
+
+	for (i .. vertexCount)
+	{
+		normal := normals[i]~;
+		tangent := tanAcc[i]~;
+
+		tangent = tangent - (normal * normal.Dot(tangent));
+		tangent.Normalize();
+
+		tangents.mem[i]~ = Vec4(tangent.x, tangent.y, tangent.z, 1.0);
+		if (normal.Cross(tangent).Dot(bitanAcc[i]~) < 0.0) tangents.mem[i].w = -1.0;
+	}
+
+	resource.result = ResourceResult.Loaded;
+}
+
+GLTFResourceManager := Resource.CreateResourceManager(
 	['g', 'l', 't', 'f'],
-	::(manager: *ResourceManager<GLTFResourceArg>) {
+	::(manager: *ResourceManager) {
 		manager.RegisterResourceType<GLTFResource>(CreateGLTFKey, GLTFManagerLoad);
-		manager.RegisterSubResourceType<GLTFDeinterleavedAccessor>(CreateDeinterleavedAccessorKey, DeinterleavedAccessorLoad);
-		manager.RegisterSubResourceType<GLTFGeneratedTangents>(CreateGeneratedTangentsKey, GeneratedTangentsLoad);
+		manager.RegisterResourceType<GLTFAccessorResource>(CreateGLTFAccessorKey, GLTFAccessorLoad);
+		manager.RegisterResourceType<GLTFGeneratedTangents>(CreateGeneratedTangentsKey, GeneratedTangentsLoad);
 	},
-	::*_Type(param: *GLTFResourceArg) => return #typeof GLTFResource,
 	::(handle: ResourceHandle) {
 		resource := Resource.GetResource<GLTFResource>(handle);
 		gltfResource := resource.data;
 	}
 );
-
-ResourceKey CreateGLTFKey(param: *GLTFResourceArg) => ResourceKey(param.file.Copy());
-
-ResourceKey CreateDeinterleavedAccessorKey(param: *GLTFAccessorArg) => ResourceKey(param.accessor);
-
-ResourceKey CreateGeneratedTangentsKey(param: *GLTFTangentsArg) => ResourceKey((param.meshIndex as uint << 32) | param.primitiveIndex);
 
 GLTFManagerLoad(resourceArg: *ResourceArg<GLTFResourceArg>, resource: *Resource<GLTFResource>)
 {
@@ -190,9 +338,10 @@ ResourceHandle UseGLTFResource(
 	gltfArg := GLTFResourceArg();
 	gltfArg.file = file;
 
-	resourceHandle := GLTFResourceManager.LoadResource(gltfArg);
+	resourceHandle := GLTFResourceManager.LoadResource<GLTFResource>(gltfArg@);
 
-	gltfResource := GLTFResourceManager.ReferenceResource<GLTFResource>(resourceHandle);
+	TakeResourceRef(resourceHandle);
+	gltfResource := GLTFResourceManager.GetResource<GLTFResource>(resourceHandle);
 	gltfData := gltfResource.data;
 
 	rootEntity := scene.CreateEntity();
@@ -230,65 +379,7 @@ ResourceHandle useGLTFAssetResource(
 	return UseGLTFResource(assetPath, scene, onLoad, arg);
 }
 
-ResourceHandle GetBufferHandle(gltfData: GLTFResource, buffer: uint32)
-{
-	gltf := gltfData.gltf;
-	gltfBuffer := gltf.buffers[buffer];
-
-	uri := gltfBuffer.uri~;
-	return LoadURIResource(uri, gltf.path);
-}
-
-DeinterleavedAccessorLoad(resourceArg: *ResourceArg<GLTFAccessorArg>, subResource: *SubResource<GLTFDeinterleavedAccessor>)
-{
-	param := resourceArg.arg;
-
-	gltf := param.gltf;
-	gltfBufferView := gltf.bufferViews[param.bufferView];
-	gltfAccessor := gltf.accessors[param.accessor];
-
-	byteStride := gltfBufferView.byteStride;
-
-	itemByteLength := GetAccessorItemByteLength(gltfAccessor);
-	itemByteCount := GetAccessorItemByteCount(gltfAccessor);
-	itemByteSize := itemByteLength * itemByteCount;
-	totalByteSize := gltfAccessor.count * itemByteSize;
-
-	deinterleaved := subResource.data;
-	deinterleaved.mem = Allocator<byte>();
-	deinterleaved.mem.Alloc(totalByteSize);
-	deinterleaved.count = totalByteSize;
-
-	start := param.data + gltfAccessor.byteOffset;
-
-	for (i .. gltfAccessor.count)
-	{
-		itemOffset := i * byteStride;
-		itemStart := start + itemOffset;
-
-		for (j .. itemByteSize)
-		{
-			itemByte := itemStart + j;
-			deinterleaved.mem[(i * itemByteSize) + j]~ = itemByte~;
-		}
-	}
-}
-
-ArrayView<byte> GetDeinterleavedBufferData(gltfData: GLTFResource, data: *byte, bufferView: uint32, accessor: uint32)
-{
-	accessorArg := GLTFAccessorArg();
-	accessorArg.gltf = gltfData.gltf@;
-	accessorArg.data = data;
-	accessorArg.bufferView = bufferView;
-	accessorArg.accessor = accessor;
-
-	handle := GLTFResourceManager.CreateSubResource<GLTFDeinterleavedAccessor>(gltfData.handle, accessorArg@);
-	deinterleaved := GLTFResourceManager.GetSubResource<GLTFDeinterleavedAccessor>(handle).data;
-
-	return ArrayView<byte>(deinterleaved.mem[0], deinterleaved.count);
-}
-
-ArrayView<byte> GetBufferViewData(gltfData: GLTFResource, bufferView: uint32, accessor: uint32 = InvalidGLTFIndex)
+AccessorData GetBufferViewData(gltfData: GLTFResource, bufferView: uint32, accessor: uint32 = InvalidGLTFIndex)
 {
 	gltf := gltfData.gltf;
 	gltfBufferView := gltf.bufferViews[bufferView];
@@ -297,31 +388,26 @@ ArrayView<byte> GetBufferViewData(gltfData: GLTFResource, bufferView: uint32, ac
 	data: *byte = null;
 	if (gltfBuffer.uri)
 	{
-		handle := GetBufferHandle(gltfData, gltfBufferView.buffer);
-		AddSubResource(gltfData.handle, handle);
-
-		data = URIResourceManager.GetResource<URIResource>(handle).data.buffer;
+		uri := gltfBuffer.uri~;
+		handle := LoadURIResource(uri, gltf.path, gltfData.handle);
+		data = GetResource<URIResource>(handle).data.buffer;
 	}
 	else
 	{
 		data = gltfBuffer.data[0];
 	}
 
-	data = data + gltfBufferView.byteOffset;
-	
-	if (gltfBufferView.byteStride != 0)
-	{
-		return GetDeinterleavedBufferData(gltfData, data, bufferView, accessor);
-	}
-	else
-	{
-		if (accessor != InvalidGLTFIndex)
-		{
-			gltfAccessor := gltf.accessors[accessor];
-			data = data + gltfAccessor.byteOffset;
-		}
-		return ArrayView<byte>(data, gltfBufferView.byteLength);
-	}
+
+	accessorArg := GLTFAccessorArg();
+	accessorArg.gltfResource = gltfData@;
+	accessorArg.data = data;
+	accessorArg.bufferView = bufferView;
+	accessorArg.accessor = accessor;
+
+	accessorHandle := GLTFResourceManager.LoadResource<GLTFAccessorResource>(accessorArg@, gltfData.handle);
+	view := GLTFResourceManager.GetResource<GLTFAccessorResource>(accessorHandle).data.view;
+
+	return AccessorData:{view, accessorHandle};
 }
 
 uint GetAccessorItemByteLength(accessor: GLTFAccessor)
@@ -362,24 +448,15 @@ uint GetAccessorByteCount(accessor: GLTFAccessor)
 	return count * itemByteLength * itemByteCount;
 }
 
-ArrayView<byte> GetAccessorData(gltfData: GLTFResource, accessor: uint32)
+AccessorData GetAccessorData(gltfData: GLTFResource, accessor: uint32)
 {
 	gltf := gltfData.gltf;
 	gltfAccessor := gltf.accessors[accessor];
 
-	data := GetBufferViewData(gltfData, gltfAccessor.bufferView, accessor)[0]@;
+	data := GetBufferViewData(gltfData, gltfAccessor.bufferView, accessor);
+	view := ArrayView<byte>(data.view[0]@, gltfAccessor.count);
 
-	return ArrayView<byte>(data, gltfAccessor.count);
-}
-
-ArrayView<byte> GetAccessorByteView(gltfData: GLTFResource, accessor: uint32)
-{
-	gltf := gltfData.gltf;
-	gltfAccessor := gltf.accessors[accessor];
-
-	data := GetBufferViewData(gltfData, gltfAccessor.bufferView, accessor)[0]@;
-
-	return ArrayView<byte>(data, GetAccessorByteCount(gltfAccessor));
+	return AccessorData:{view, data.handle};
 }
 
 string GLTFAttributeToAssetAttribute(attrName: string)
@@ -402,14 +479,15 @@ AssignAttributeToPrimitive(gltfData: GLTFResource, attrName: string, accessor: u
 	index := primitive.geometry.GetAttributeIndex(assetAttr);
 	if (index == uint32(-1)) return;
 
-	view := GetAccessorByteView(gltfData, accessor);
-	primitive.geometry.GetAttributeValue(index)~ = view;
+	data := GetAccessorData(gltfData, accessor);
+	primitive.geometry.SetAttributeFromIndex<byte>(index, Attribute<byte>(data.view, data.handle));
 }
 
 AssignIndiciesToPrimitive(gltfData: GLTFResource, accessor: uint32, primitive: Mesh)
 {
 	gltf := gltfData.gltf;
-	view := GetAccessorData(gltfData, accessor);
+	data := GetAccessorData(gltfData, accessor);
+	view := data.view;
 
 	count := view.count;
 	gltfAccessor := gltf.accessors[accessor];
@@ -429,91 +507,7 @@ AssignIndiciesToPrimitive(gltfData: GLTFResource, accessor: uint32, primitive: M
 	}
 
 	indices := ArrayView<uint16>(view[0]@, count);
-	primitive.geometry.indices = indices;
-}
-
-GeneratedTangentsLoad(resourceArg: *ResourceArg<GLTFTangentsArg>, subResource: *SubResource<GLTFGeneratedTangents>)
-{
-	param := resourceArg.arg;
-	primitive := param.primitive;
-
-	vertexCount := param.positionView.count / (#sizeof Vec3);
-	positions := param.positionView.start as *Vec3;
-	normals := param.normalView.start as *Vec3;
-	uvs := param.uvView.start as *Vec2;
-
-	indices16 := primitive.geometry.indices.start;
-	indices32 := primitive.geometry.indices.start as *uint32;
-	hasIndices := primitive.geometry.indexKind != IndexKind.None &&
-				  primitive.geometry.indices.count > 0;
-
-	indexCount := primitive.geometry.indices.count; 
-
-	tanAcc := ZeroedAllocator<Vec3>();
-	tanAcc.Alloc(vertexCount);
-	bitanAcc := ZeroedAllocator<Vec3>();
-	bitanAcc.Alloc(vertexCount);
-	defer {
-		tanAcc.Dealloc(vertexCount);
-		bitanAcc.Dealloc(vertexCount);
-	}
-
-	triangleCount := indexCount / 3;
-	for (tri .. triangleCount)
-	{
-		base := tri * 3;
-		i0 := base as uint;
-		i1 := (base + 1) as uint;
-		i2 := (base + 2) as uint;
-		if (hasIndices)
-		{
-			if (primitive.geometry.indexKind == IndexKind.I32)
-			{
-				i0 = indices32[base]~ as uint;
-				i1 = indices32[base + 1]~ as uint;
-				i2 = indices32[base + 2]~ as uint;
-			}
-			else
-			{
-				i0 = indices16[base]~ as uint;
-				i1 = indices16[base + 1]~ as uint;
-				i2 = indices16[base + 2]~ as uint;
-			}
-		}
-		edge1 := positions[i1]~ - positions[i0]~;
-		edge2 := positions[i2]~ - positions[i0]~;
-		duv1 := uvs[i1]~ - uvs[i0]~;
-		duv2 := uvs[i2]~ - uvs[i0]~;
-
-		invDet := 1.0 / (duv1.x * duv2.y - duv2.x * duv1.y);
-
-		tangent := (edge1 * duv2.y - edge2 * duv1.y) * invDet;
-		bitangent := (edge2 * duv1.x - edge1 * duv2.x) * invDet;
-
-		tanAcc[i0]~ = tanAcc[i0]~ + tangent;
-		tanAcc[i1]~ = tanAcc[i1]~ + tangent;
-		tanAcc[i2]~ = tanAcc[i2]~ + tangent;
-		bitanAcc[i0]~ = bitanAcc[i0]~ + bitangent;
-		bitanAcc[i1]~ = bitanAcc[i1]~ + bitangent;
-		bitanAcc[i2]~ = bitanAcc[i2]~ + bitangent;
-	}
-
-	tangents := subResource.data;
-	tangents.mem = Allocator<Vec4>();
-	tangents.mem.Alloc(vertexCount);
-	tangents.count = vertexCount;
-
-	for (i .. vertexCount)
-	{
-		normal := normals[i]~;
-		tangent := tanAcc[i]~;
-
-		tangent = tangent - (normal * normal.Dot(tangent));
-		tangent.Normalize();
-
-		tangents.mem[i]~ = Vec4(tangent.x, tangent.y, tangent.z, 1.0);
-		if (normal.Cross(tangent).Dot(bitanAcc[i]~) < 0.0) tangents.mem[i].w = -1.0;
-	}
+	primitive.geometry.SetIndices(Attribute<uint16>(indices, data.handle));
 }
 
 GenerateTangentsForPrimitive(gltfData: GLTFResource, meshIndex: uint32, primitiveIndex: uint32, primitive: Mesh)
@@ -540,11 +534,16 @@ GenerateTangentsForPrimitive(gltfData: GLTFResource, meshIndex: uint32, primitiv
 	tangentsArg.normalView = normalView;
 	tangentsArg.uvView = uvView;
 
-	handle := GLTFResourceManager.CreateSubResource<GLTFGeneratedTangents>(gltfData.handle, tangentsArg@);
-	tangents := GLTFResourceManager.GetSubResource<GLTFGeneratedTangents>(handle).data;
+	handle := GLTFResourceManager.LoadResource<GLTFGeneratedTangents>(tangentsArg@, gltfData.handle);
+	tangents := GLTFResourceManager.GetResource<GLTFGeneratedTangents>(handle).data;
 
-	primitive.geometry.GetAttributeValue(tangentIndex)~ =
-		ArrayView<byte>(tangents.mem.ptr as *byte, tangents.count * (#sizeof Vec4));
+	primitive.geometry.SetAttributeFromIndex<byte>(
+		tangentIndex, 
+		Attribute<byte>(
+			ArrayView<byte>(tangents.mem.ptr as *byte, tangents.count),
+			handle
+		)
+	);
 }
 
 TextureMap LoadTexture(gltfData: GLTFResource, textureIndex: uint32)
@@ -560,7 +559,8 @@ TextureMap LoadTexture(gltfData: GLTFResource, textureIndex: uint32)
 
 	if (gltfImage.bufferView != InvalidGLTFIndex)
 	{
-		imageView := GetBufferViewData(gltfData, gltfImage.bufferView);
+		data := GetBufferViewData(gltfData, gltfImage.bufferView);
+		imageView := data.view;
 		imageData := string(imageView.count, imageView.start);
 
 		texture.imageHandle = CreateImageResource(imageData, gltf.path);
@@ -574,7 +574,6 @@ TextureMap LoadTexture(gltfData: GLTFResource, textureIndex: uint32)
 	}
 
 	AddSubResource(gltfData.handle, texture.imageHandle);
-
 
 	textureMap := TextureMap();
 	textureMap.texture = texture;

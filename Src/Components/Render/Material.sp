@@ -20,7 +20,7 @@ bool TextureMap::operator::!()
 state Material
 {
 	textures: Array<TextureMap>,
-	variables: *void,
+	variables: ShaderVariables,
 	
     defHandle: AssetDefHandle,
     
@@ -38,13 +38,13 @@ Material::(defHandle: AssetDefHandle)
 Material::delete
 {
     delete this.textures;
-    FreeFragmentVariableSet(this.defHandle, this.variables);
+    FreeFragmentVariableSet(this.defHandle, this.variables.data);
 }
 
 Material::Allocate()
 {
     defHandle := this.defHandle;
-    this.variables = AllocateFragmentVariableSet(defHandle);
+    this.variables.data = AllocateFragmentVariableSet(defHandle);
 
     texCount := GetAssetDefFragmentTextureCount(defHandle);
     this.textures.SizeTo(texCount);
@@ -71,7 +71,7 @@ ref VariableDefinition Material::GetVariableDef(index: uint32)
 	assetDef := GetAssetDefWithHandle(this.defHandle);
     fragment := assetDef.fragment;
     offset := FindVariableSetOffsetAtIndex(fragment.variables, index);
-    return (this.variables + offset) as *T;
+    return this.variables.data + offset;
 }
 
 uint32 Material::SetVariable<T>(name: string, value: T)
@@ -91,9 +91,9 @@ uint32 Material::GetTextureIndex(name: string)
     return FindTextureIndexByName(textures, name);
 }
 
-*TextureMap Material::GetTextureValue(index: uint32)
+ref TextureMap Material::GetTextureValue(index: uint32)
 {
-    return this.textures[index]@;
+    return this.textures[index];
 }
 
 uint32 Material::SetTexture(name: string, texture: TextureMap)

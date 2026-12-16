@@ -221,3 +221,19 @@ EntityComponentMap::RemoveUntyped(entityID: uint32, size: uint32)
 
 	copy_bytes(componentDst, componentSrc, size);
 }
+
+uint32 EntityComponentMap::GetIndexForValue(value: *Type)
+{
+	start := this.componentArr[0];
+	end := this.componentArr[this.capacity - 1];
+
+	if (value < start || value > end) return uint32(0);
+
+	offset := (value - start) as uint;
+	itemSize := #sizeof Type;
+
+	arrIndex := (offset / itemSize) as uint32;
+
+	if (arrIndex >= this.count) return uint32(0);
+	return this.entityArr[arrIndex]~;
+}

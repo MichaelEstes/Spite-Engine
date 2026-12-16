@@ -1,7 +1,8 @@
 package RenderComponents
 
-import Array
 import ECS
+import RHI
+import Array
 import Event
 import Resource
 import ImageManager
@@ -12,7 +13,7 @@ MeshDeletedEvent := RegisterEvent<*Mesh>();
 
 state MeshPropertyUpdate
 {
-    mesh: *Mesh,
+    sceneEntity: SceneEntity,
     index: uint32
 }
 
@@ -22,6 +23,44 @@ GeometryAttributeUpdateEvent := RegisterEvent<MeshPropertyUpdate>();
 MaterialVariableUpdateEvent := RegisterEvent<MeshPropertyUpdate>();
 MaterialTextureUpdateEvent := RegisterEvent<MeshPropertyUpdate>();
 
+
+UpdatedMeshGeoVariable(scene: Scene, entity: Entity, index: uint32)
+{
+    event := MeshPropertyUpdate();
+    event.sceneEntity = SceneEntity(scene@, entity);
+    event.index = index;
+    ECS.instance.events.Emit<MeshPropertyUpdate>(GeometryVariableUpdateEvent, event);
+}
+
+UpdatedMeshAttribute(scene: Scene, entity: Entity, index: uint32)
+{
+    event := MeshPropertyUpdate();
+    event.sceneEntity = SceneEntity(scene@, entity);
+    event.index = index;
+    ECS.instance.events.Emit<MeshPropertyUpdate>(GeometryAttributeUpdateEvent, event);
+}
+
+UpdatedMeshMatVariable(scene: Scene, entity: Entity, index: uint32)
+{
+    event := MeshPropertyUpdate();
+    event.sceneEntity = SceneEntity(scene@, entity);
+    event.index = index;
+    ECS.instance.events.Emit<MeshPropertyUpdate>(MaterialVariableUpdateEvent, event);
+}
+
+UpdatedMeshTexture(scene: Scene, entity: Entity, index: uint32)
+{
+	event := MeshPropertyUpdate();
+    event.sceneEntity = SceneEntity(scene@, entity);
+    event.index = index;
+    ECS.instance.events.Emit<MeshPropertyUpdate>(MaterialTextureUpdateEvent, event);
+}
+
+state ShaderVariables
+{
+    data: *void,
+    gpuHandle: uint32
+}
 
 state Mesh
 {
@@ -65,41 +104,8 @@ Mesh::Init()
 
 	for (textureMap in this.material.textures)
 	{
-		if (textureMap.texture.imageHandle == InvalidResourceHandle) continue;
-		TakeResourceRef<ImageResource>(textureMap.texture.imageHandle);
+		TakeResourceRef(textureMap.texture.imageHandle);
 	}
-}
-
-Mesh::UpdatedGeoVariableSet(index: uint32)
-{
-    event := MeshPropertyUpdate();
-    event.mesh = this@;
-    event.index = index;
-    ECS.instance.events.Emit<MeshPropertyUpdate>(GeometryVariableUpdateEvent, event);
-}
-
-Mesh::UpdatedAttribute(index: uint32)
-{
-    event := MeshPropertyUpdate();
-    event.mesh = this@;
-    event.index = index;
-    ECS.instance.events.Emit<MeshPropertyUpdate>(GeometryAttributeUpdateEvent, event);
-}
-
-Mesh::UpdatedMatVariableSet(index: uint32)
-{
-    event := MeshPropertyUpdate();
-    event.mesh = this@;
-    event.index = index;
-    ECS.instance.events.Emit<MeshPropertyUpdate>(MaterialVariableUpdateEvent, event);
-}
-
-Mesh::UpdatedTexture(index: uint32)
-{
-	event := MeshPropertyUpdate();
-    event.mesh = this@;
-    event.index = index;
-    ECS.instance.events.Emit<MeshPropertyUpdate>(MaterialTextureUpdateEvent, event);
 }
 
 MeshComponent := ECS.RegisterComponent<Mesh>(

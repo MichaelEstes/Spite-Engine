@@ -73,13 +73,10 @@ SphereMeshComponent := ECS.RegisterComponent<SphereMesh>(
         mesh.geometry.topologyKind = TopologyKind.TriangleList;
         mesh.geometry.indexKind = IndexKind.I16;
 
-        positionIndex := mesh.geometry.GetAttributeIndex("position");
-
-        mesh.geometry.GetAttributeValue(positionIndex)~ = ArrayView<byte>(points[0]@ as *byte, #sizeof Vec3 * points.count);
-        mesh.geometry.indices = ArrayView<uint16>(indices[0]@, indices.count);
+        mesh.geometry.SetAttribute<Vec3>("position", Attribute<Vec3>(points));
+        mesh.geometry.SetIndices(Attribute<uint16>(indices));
         
-        colorIndex := mesh.material.GetVariableIndex("color");
-        mesh.material.GetVariableValue<Color>(colorIndex)~ = sphereMesh.color;
+        mesh.material.SetVariable<Color>("color", sphereMesh.color);
 
         scene.SetComponent<Mesh>(entity, mesh);
     }

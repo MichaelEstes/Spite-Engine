@@ -1805,16 +1805,16 @@ WriteDescriptor(device: *VkDevice_T, set: *VkDescriptorSet_T, item: BindingSetIt
 
 	if (item.type == BindingType.UniformBuffer || item.type == BindingType.StorageBuffer)
 	{
-		bufferInfo.buffer = item.buffer.handle as *VkBuffer_T;
-		bufferInfo.offset = item.offset;
-		bufferInfo.range = item.range;
-		if (!item.range) bufferInfo.range = VK_WHOLE_SIZE;
+		bufferInfo.buffer = item.info.buffer.buffer.handle as *VkBuffer_T;
+		bufferInfo.offset = item.info.buffer.offset;
+		bufferInfo.range = item.info.buffer.range;
+		if (!item.info.buffer.range) bufferInfo.range = VK_WHOLE_SIZE;
 		write.pBufferInfo = bufferInfo@;
 	}
 	else
 	{
-		imageInfo.sampler = item.sampler.handle as *VkSampler_T;
-		imageInfo.imageView = item.view.handle as *VkImageView_T;
+		imageInfo.sampler = item.info.image.sampler.handle as *VkSampler_T;
+		imageInfo.imageView = item.info.image.view.handle as *VkImageView_T;
 		imageInfo.imageLayout = VkImageLayout.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		if (item.type == BindingType.StorageImage) imageInfo.imageLayout = VkImageLayout.VK_IMAGE_LAYOUT_GENERAL;
 		write.pImageInfo = imageInfo@;

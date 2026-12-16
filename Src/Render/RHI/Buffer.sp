@@ -13,11 +13,18 @@ state BufferDesc
 {
 	size: uint64,
 	usage: BufferUsageFlags,
-	memory: GPUMemoryFlags,
+	memory: GPUMemoryFlags
+}
+
+BufferDesc::(size: uint64, usage: BufferUsageFlags, memory: GPUMemoryFlags)
+{
+    this.size = size;
+    this.usage = usage;
+    this.memory = memory;
 }
 
 state Buffer
 {
     handle: *any,
     desc: BufferDesc
-}
+}

@@ -35,36 +35,37 @@ BoxMeshComponent := ECS.RegisterComponent<BoxMesh>(
         halfHeight := boxMesh.height * 0.5;
         halfDepth := boxMesh.depth * 0.5;
 
-        positions := [
-            Vec3(-halfWidth, -halfHeight, -halfDepth),
-            Vec3(halfWidth, -halfHeight, -halfDepth),
-            Vec3(-halfWidth, halfHeight, -halfDepth),
-            Vec3(halfWidth, halfHeight, -halfDepth),
-            Vec3(-halfWidth, -halfHeight, halfDepth),
-            Vec3(halfWidth, -halfHeight, halfDepth),
-            Vec3(-halfWidth, halfHeight, halfDepth),
-            Vec3(halfWidth, halfHeight, halfDepth)
-        ];
-        indices := uint16:[
-            4, 5, 6, 6, 5, 7,
-            1, 0, 3, 3, 0, 2,
-            0, 4, 2, 2, 4, 6,
-            5, 1, 7, 7, 1, 3,
-            6, 7, 2, 2, 7, 3,
-            0, 1, 4, 4, 1, 5
-        ];
+        positions := Array<Vec3>(
+            Vec3:[
+                Vec3(-halfWidth, -halfHeight, -halfDepth),
+                Vec3(halfWidth, -halfHeight, -halfDepth),
+                Vec3(-halfWidth, halfHeight, -halfDepth),
+                Vec3(halfWidth, halfHeight, -halfDepth),
+                Vec3(-halfWidth, -halfHeight, halfDepth),
+                Vec3(halfWidth, -halfHeight, halfDepth),
+                Vec3(-halfWidth, halfHeight, halfDepth),
+                Vec3(halfWidth, halfHeight, halfDepth)
+            ]
+        );
+        indices := Array<uint16>(
+            uint16:[
+                4, 5, 6, 6, 5, 7,
+                1, 0, 3, 3, 0, 2,
+                0, 4, 2, 2, 4, 6,
+                5, 1, 7, 7, 1, 3,
+                6, 7, 2, 2, 7, 3,
+                0, 1, 4, 4, 1, 5
+            ]
+        );
 
         mesh := Mesh(AssetDefNameToHandle("Unlit"));
         mesh.geometry.topologyKind = TopologyKind.TriangleList;
         mesh.geometry.indexKind = IndexKind.I16;
 
-        positionIndex := mesh.geometry.GetAttributeIndex("position");
-
-        mesh.geometry.GetAttributeValue(positionIndex)~ = ArrayView<byte>(positions[0]@ as *byte, #sizeof Vec3 * 8);
-        mesh.geometry.indices = ArrayView<uint16>(indices[0]@, 36);
+        mesh.geometry.SetAttribute<Vec3>("position", Attribute<Vec3>(positions));
+        mesh.geometry.SetIndices(Attribute<uint16>(indices));
         
-        colorIndex := mesh.material.GetVariableIndex("color");
-        mesh.material.GetVariableValue<Color>(colorIndex)~ = boxMesh.color;
+        mesh.material.SetVariable<Color>("color", boxMesh.color);
 
         scene.SetComponent<Mesh>(entity, mesh);
     }

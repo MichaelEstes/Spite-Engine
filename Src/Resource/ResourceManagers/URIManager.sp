@@ -13,15 +13,13 @@ state URIResourceArg
 {
 	uri: string,
 	basePath: string,
-	parent: ResourceHandle
 }
 
-URIResourceManager := Resource.CreateResourceManager<URIResourceArg>(
+URIResourceManager := Resource.CreateResourceManager(
 	['u', 'r', 'i', '_'],
-	::(manager: *ResourceManager<URIResourceArg>) {
+	::(manager: *ResourceManager) {
 		manager.RegisterResourceType<URIResource>(CreateURIKey, URIManagerLoad);
 	},
-	::*_Type(param: *URIResourceArg) => return #typeof URIResource,
 	::(handle: ResourceHandle) {
 		resource := Resource.GetResource<URIResource>(handle);
 		delete resource.data.buffer;
@@ -59,7 +57,6 @@ ResourceHandle LoadURIResource(uri: string, basePath: string = "", parent: Resou
 	uriParam := URIResourceArg();
 	uriParam.uri = uri;
 	uriParam.basePath = basePath;
-	uriParam.parent = parent;
 
-	return URIResourceManager.LoadResource(uriParam);
+	return URIResourceManager.LoadResource<URIResource>(uriParam@, parent);
 }

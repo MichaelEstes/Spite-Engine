@@ -5,11 +5,13 @@ import RenderComponents
 
 initialized := false;
 
-InitializeRendererEvents()
+InitializeRendererEvents(device: *GPUDevice)
 {
     if (initialized) return;
 
     initialized = true;
+
+	renderResourceManager.Init(device);
 
     ECS.instance.events.On(
 		MeshEntitySetEvent,
@@ -19,7 +21,7 @@ InitializeRendererEvents()
 			scene := sceneEntity.scene;
 			entity := sceneEntity.entity;
 			mesh := scene.GetComponent<Mesh>(entity);
-
+			renderResourceManager.UploadMesh(scene, entity, mesh);
 		}
 	);
 

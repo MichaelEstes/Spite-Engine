@@ -25,11 +25,43 @@ enum IndexKind: ubyte
     I32
 }
 
+state Attribute<Type>
+{
+    view: ArrayView<Type>,
+    data: Array<Type>,
+    handle: ResourceHandle,
+    gpuHandle: uint32
+}
+
+Attribute::(data: Array<Type>, gpuHandle: uint32 = uint32(0))
+{
+    this.view = ArrayView<Type>(data);
+    this.data = data;
+    this.handle = InvalidResourceHandle;
+    this.gpuHandle = gpuHandle;
+}
+
+Attribute::(view: ArrayView<Type>, handle: ResourceHandle, gpuHandle: uint32 = uint32(0))
+{
+    this.view = view;
+    this.data = Array<Type>();
+    this.handle = handle;
+    this.gpuHandle = gpuHandle;
+
+    TakeResourceRef(handle);
+}
+
+Attribute::delete
+{
+    delete this.data;
+    ReleaseResourceRef(this.handle)
+}
+
 state Geometry
 {
-    attributes: Array<ArrayView<byte>>,
-    variables: *void,
-    indices: ArrayView<uint16>,
+    attributes: Array<Attribute<byte>>,
+    variables: ShaderVariables,
+    indices: Attribute<uint16>,
     bounds: AABB,
 
     defHandle: AssetDefHandle,
@@ -47,17 +79,18 @@ Geometry::(defHandle: AssetDefHandle)
 Geometry::delete
 {
     delete this.attributes;
-    FreeFragmentVariableSet(this.defHandle, this.variables);
+    delete this.indices;
+    FreeVertexVariableSet(this.defHandle, this.variables.data);
 }
 
 Geometry::Allocate()
 {
     defHandle := this.defHandle;
-    this.variables = AllocateVertexVariableSet(defHandle);
+    this.variables.data = AllocateVertexVariableSet(defHandle);
 
     attrCount := GetAssetDefVertexAttributeCount(defHandle);
     this.attributes.SizeTo(attrCount);
-    for (i .. attrCount) this.attributes.Add(ArrayView<byte>());
+    for (i .. attrCount) this.attributes.Add(Attribute<byte>());
 }
 
 uint32 Geometry::GetAttributeIndex(name: string)
@@ -76,9 +109,20 @@ ref VariableDefinition Geometry::GetAttributeDef(index: uint32)
     return var.def;
 }
 
-*ArrayView<byte> Geometry::GetAttributeValue(index: uint32)
+ref ArrayView<byte> Geometry::GetAttributeValue(index: uint32)
 {
-    return this.attributes[index]@;
+    return this.attributes[index].view;
+}
+
+Geometry::SetAttribute<Type>(name: string, attribute: Attribute<Type>)
+{
+    index := this.GetAttributeIndex(name);
+    this.SetAttributeFromIndex<Type>(index, attribute);
+}
+
+Geometry::SetAttributeFromIndex<Type>(index: uint32, attribute: Attribute<Type>)
+{
+    this.attributes[index] = attribute;
 }
 
 uint32 Geometry::GetVariableIndex(name: string)
@@ -101,13 +145,17 @@ ref VariableDefinition Geometry::GetVariableDef(index: uint32)
     assetDef := GetAssetDefWithHandle(this.defHandle);
     vertex := assetDef.vertex;
     offset := FindVariableSetOffsetAtIndex(vertex.variables, index);
-    return (this.variables + offset) as *T;
+    return this.variables.data + offset;
+}
+
+Geometry::SetIndices(indices: Attribute<uint16>)
+{
+    this.indices = indices;
 }
 
 Geometry::ComputeBounds()
 {
     positions := this.GetPositionAttr();
-    positions.count = positions.count / #sizeof Vec3;
 
     min := positions[0]~;
     max := positions[0]~;
@@ -134,7 +182,7 @@ Geometry::ComputeBounds()
     this.bounds.half = Vec4(max - center, 1.0);
 }
 
-ArrayView<Vec3> Geometry::GetPositionAttr() => this.attributes[0] as ArrayView<Vec3>;
+ArrayView<Vec3> Geometry::GetPositionAttr() => this.attributes[0].view as ArrayView<Vec3>;
 
 uint32 Geometry::GetIndexCount() =>
 {
@@ -143,18 +191,27 @@ uint32 Geometry::GetIndexCount() =>
         return this.GetPositionAttr().count;
     }
 
-    return this.indices.count;
+    return this.indices.view.count;
+}
+
+uint64 Geometry::GetIndexBufferSize() =>
+{
+    if (this.indexKind == IndexKind.None) return 0;
+    
+    indexItemSize := 2;
+	if (this.indexKind == IndexKind.I32) indexItemSize = 4;
+    return this.indices.view.count * indexItemSize;
 }
 
 uint32 Geometry::GetIndex(i: uint32) =>
 {
     if (this.indexKind == IndexKind.I16)
     {
-        return this.indices[i];
+        return this.indices.view[i];
     }
     else if (this.indexKind == IndexKind.I32)
     {
-        return (this.indices as ArrayView<uint32>)[i];
+        return (this.indices.view as ArrayView<uint32>)[i];
     }
 
     return i;

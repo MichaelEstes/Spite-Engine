@@ -119,76 +119,76 @@ VulkanResourceManager::UploadMesh(mesh: *Mesh)
 
 VulkanResourceManager::UploadGeometry(geometry: *Geometry, vulkanGeometry: *VulkanGeometry)
 {
-	vulkanGeometry~ = VulkanGeometry();
+	// vulkanGeometry~ = VulkanGeometry();
 
-	assetDef := GetAssetDefWithHandle(geometry.defHandle);
+	// assetDef := GetAssetDefWithHandle(geometry.defHandle);
 
-	attributeCount := geometry.attributes.count;
+	// attributeCount := geometry.attributes.count;
 
-	attributeSlots := ECS.FrameAllocArray<VulkanGeometryAttrSlot>(attributeCount);
+	// attributeSlots := ECS.FrameAllocArray<VulkanGeometryAttrSlot>(attributeCount);
 
-	if (attributeCount)
-	{
-		vulkanGeometry.attributes = Array<VulkanAllocHandle>(attributeCount);
-		vulkanGeometry.attributeBufferSlots = Array<uint32>(attributeCount);
+	// if (attributeCount)
+	// {
+	// 	vulkanGeometry.attributes = Array<VulkanAllocHandle>(attributeCount);
+	// 	vulkanGeometry.attributeBufferSlots = Array<uint32>(attributeCount);
 
-		vertexAttr := geometry.attributes[0];
-		attrDef := assetDef.vertex.attributes[0].def;
-		vulkanGeometry.vertexCount = uint32(vertexAttr.count / attrDef.ValueSize());
+	// 	vertexAttr := geometry.attributes[0];
+	// 	attrDef := assetDef.vertex.attributes[0].def;
+	// 	vulkanGeometry.vertexCount = uint32(vertexAttr.count / attrDef.ValueSize());
 
-		geometry.ComputeBounds();
-	}
+	// 	geometry.ComputeBounds();
+	// }
 
-	for (i .. attributeCount)
-	{
-		attribute := geometry.attributes[i];
-		attrDef := assetDef.vertex.attributes[i].def;
+	// for (i .. attributeCount)
+	// {
+	// 	attribute := geometry.attributes[i];
+	// 	attrDef := assetDef.vertex.attributes[i].def;
 		
-		bufferHandle := BufferHandle();
-		attrSlot := VulkanGeometryAttrSlot();
+	// 	bufferHandle := BufferHandle();
+	// 	attrSlot := VulkanGeometryAttrSlot();
 
-		if (attribute.count)
-		{
-			bufferHandle = UploadBuffer(VertexBufferCreateInfo(attribute.count), attribute.start, attribute.count);
-			attrSlot.index = this.bindless.RegisterBuffer(bufferHandle.buffer);
-			attrSlot.stride = attrDef.ValueSize() / #sizeof uint32;
-		}
-		else
-		{
-			bufferHandle = this.GetDefaultBuffer(attrDef.defaultValue, attrDef.ValueSize());
-			attrSlot.index = this.bindless.RegisterBuffer(bufferHandle.buffer);
-			attrSlot.stride = uint32(0);
-		}
+	// 	if (attribute.count)
+	// 	{
+	// 		bufferHandle = UploadBuffer(VertexBufferCreateInfo(attribute.count), attribute.start, attribute.count);
+	// 		attrSlot.index = this.bindless.RegisterBuffer(bufferHandle.buffer);
+	// 		attrSlot.stride = attrDef.ValueSize() / #sizeof uint32;
+	// 	}
+	// 	else
+	// 	{
+	// 		bufferHandle = this.GetDefaultBuffer(attrDef.defaultValue, attrDef.ValueSize());
+	// 		attrSlot.index = this.bindless.RegisterBuffer(bufferHandle.buffer);
+	// 		attrSlot.stride = uint32(0);
+	// 	}
 
-		vulkanGeometry.attributes.Add(bufferHandle.handle);
-		vulkanGeometry.attributeBufferSlots.Add(attrSlot.index);
-		attributeSlots.Add(attrSlot);
-	}
+	// 	vulkanGeometry.attributes.Add(bufferHandle.handle);
+	// 	vulkanGeometry.attributeBufferSlots.Add(attrSlot.index);
+	// 	attributeSlots.Add(attrSlot);
+	// }
 
-	stagingBuffer := vulkanInstance.GetStagingBuffer();
+	// stagingBuffer := vulkanInstance.GetStagingBuffer();
 
-	if (geometry.indexKind != IndexKind.None)
-	{
-		indices := geometry.indices;
-		indexSize := indices.count * #sizeof uint16;
+	// if (geometry.indexKind != IndexKind.None)
+	// {
+	// 	indices := geometry.indices;
+	// 	indexSize := indices.count * #sizeof uint16;
 
-		vulkanGeometry.firstIndex = this.sharedIndexCount;
-		vulkanGeometry.indexCount = indices.count;
+	// 	vulkanGeometry.firstIndex = this.sharedIndexCount;
+	// 	vulkanGeometry.indexCount = indices.count;
 
-		stagingBuffer.StagedBufferCopy(
-			vulkanInstance.device,
-			indices.start as *byte,
-			indexSize,
-			this.sharedIndexBuffer.buffer,
-			vulkanInstance.transferCommands,
-			vulkanInstance.queues.transferQueue,
-			this.sharedIndexCount * #sizeof uint16
-		);
-		this.sharedIndexCount += indices.count;
-	}
+	// 	stagingBuffer.StagedBufferCopy(
+	// 		vulkanInstance.device,
+	// 		indices.start as *byte,
+	// 		indexSize,
+	// 		this.sharedIndexBuffer.buffer,
+	// 		vulkanInstance.transferCommands,
+	// 		vulkanInstance.queues.transferQueue,
+	// 		this.sharedIndexCount * #sizeof uint16
+	// 	);
+	// 	this.sharedIndexCount += indices.count;
+	// }
 
-	vulkanGeometry.attributeSlots = UploadBindlessSlots<VulkanGeometryAttrSlot>(attributeSlots[0]@, attributeSlots.count);
-	vulkanGeometry.variables = UploadVariableSet(assetDef.vertex.variables, geometry.variables);
+	// vulkanGeometry.attributeSlots = UploadBindlessSlots<VulkanGeometryAttrSlot>(attributeSlots[0]@, attributeSlots.count);
+	// vulkanGeometry.variables = UploadVariableSet(assetDef.vertex.variables, geometry.variables.data);
 }
 
 VulkanResourceManager::UploadMaterial(material: *Material, vulkanMaterial: *VulkanMaterial)
@@ -220,7 +220,7 @@ VulkanResourceManager::UploadMaterial(material: *Material, vulkanMaterial: *Vulk
 	}
 
 	vulkanMaterial.textureSlots = UploadBindlessSlots<VulkanMaterialTextureSlot>(textureSlots[0]@, textureSlots.count);
-	vulkanMaterial.variables = UploadVariableSet(assetDef.fragment.variables, material.variables);
+	vulkanMaterial.variables = UploadVariableSet(assetDef.fragment.variables, material.variables.data);
 }
 
 bool VulkanResourceManager::UpdateGeometryVariable(mesh: *Mesh, variableIndex: uint32)
@@ -237,7 +237,7 @@ bool VulkanResourceManager::UpdateGeometryVariable(mesh: *Mesh, variableIndex: u
 	stagingBuffer := vulkanInstance.GetStagingBuffer();
 	stagingBuffer.StagedBufferCopy(
 		vulkanInstance.device,
-		(mesh.geometry.variables + offset) as *byte,
+		(mesh.geometry.variables.data + offset) as *byte,
 		size,
 		vulkanMesh.geometry.variables.buffer,
 		vulkanInstance.transferCommands,
@@ -251,54 +251,54 @@ bool VulkanResourceManager::UpdateGeometryAttribute(mesh: *Mesh, attributeIndex:
 {
 	if (!mesh.gpuResourceID) return false;
 
-	vulkanMesh := this.meshes.Get(mesh.gpuResourceID);
-	vulkanGeometry := vulkanMesh.geometry;
+	// vulkanMesh := this.meshes.Get(mesh.gpuResourceID);
+	// vulkanGeometry := vulkanMesh.geometry;
 
-	assetDef := GetAssetDefWithHandle(mesh.geometry.defHandle);
-	attribute := mesh.geometry.attributes[attributeIndex];
-	attrDef := assetDef.vertex.attributes[attributeIndex].def;
+	// assetDef := GetAssetDefWithHandle(mesh.geometry.defHandle);
+	// attribute := mesh.geometry.attributes[attributeIndex];
+	// attrDef := assetDef.vertex.attributes[attributeIndex].def;
 
-	oldAlloc := vulkanGeometry.attributes[attributeIndex];
-	defaultBuffer := this.defaultBuffers.Find(attrDef.defaultValue);
-	if (!defaultBuffer || defaultBuffer.handle.handle != oldAlloc.handle) this.RetireAlloc(oldAlloc);
-	this.RetireSlot(VulkanRetiredKind.BindlessBuffer, vulkanGeometry.attributeBufferSlots[attributeIndex]);
+	// oldAlloc := vulkanGeometry.attributes[attributeIndex];
+	// defaultBuffer := this.defaultBuffers.Find(attrDef.defaultValue);
+	// if (!defaultBuffer || defaultBuffer.handle.handle != oldAlloc.handle) this.RetireAlloc(oldAlloc);
+	// this.RetireSlot(VulkanRetiredKind.BindlessBuffer, vulkanGeometry.attributeBufferSlots[attributeIndex]);
 
-	bufferHandle := BufferHandle();
-	attrSlot := VulkanGeometryAttrSlot();
+	// bufferHandle := BufferHandle();
+	// attrSlot := VulkanGeometryAttrSlot();
 
-	if (attribute.count)
-	{
-		bufferHandle = UploadBuffer(VertexBufferCreateInfo(attribute.count), attribute.start, attribute.count);
-		attrSlot.index = this.bindless.RegisterBuffer(bufferHandle.buffer);
-		attrSlot.stride = attrDef.ValueSize() / #sizeof uint32;
-	}
-	else
-	{
-		bufferHandle = this.GetDefaultBuffer(attrDef.defaultValue, attrDef.ValueSize());
-		attrSlot.index = this.bindless.RegisterBuffer(bufferHandle.buffer);
-		attrSlot.stride = uint32(0);
-	}
+	// if (attribute.count)
+	// {
+	// 	bufferHandle = UploadBuffer(VertexBufferCreateInfo(attribute.count), attribute.start, attribute.count);
+	// 	attrSlot.index = this.bindless.RegisterBuffer(bufferHandle.buffer);
+	// 	attrSlot.stride = attrDef.ValueSize() / #sizeof uint32;
+	// }
+	// else
+	// {
+	// 	bufferHandle = this.GetDefaultBuffer(attrDef.defaultValue, attrDef.ValueSize());
+	// 	attrSlot.index = this.bindless.RegisterBuffer(bufferHandle.buffer);
+	// 	attrSlot.stride = uint32(0);
+	// }
 
-	vulkanGeometry.attributes[attributeIndex] = bufferHandle.handle;
-	vulkanGeometry.attributeBufferSlots[attributeIndex] = attrSlot.index;
+	// vulkanGeometry.attributes[attributeIndex] = bufferHandle.handle;
+	// vulkanGeometry.attributeBufferSlots[attributeIndex] = attrSlot.index;
 
-	slotSize := #sizeof VulkanGeometryAttrSlot;
-	stagingBuffer := vulkanInstance.GetStagingBuffer();
-	stagingBuffer.StagedBufferCopy(
-		vulkanInstance.device,
-		attrSlot@ as *byte,
-		slotSize,
-		vulkanGeometry.attributeSlots.buffer,
-		vulkanInstance.transferCommands,
-		vulkanInstance.queues.transferQueue,
-		attributeIndex * slotSize
-	);
+	// slotSize := #sizeof VulkanGeometryAttrSlot;
+	// stagingBuffer := vulkanInstance.GetStagingBuffer();
+	// stagingBuffer.StagedBufferCopy(
+	// 	vulkanInstance.device,
+	// 	attrSlot@ as *byte,
+	// 	slotSize,
+	// 	vulkanGeometry.attributeSlots.buffer,
+	// 	vulkanInstance.transferCommands,
+	// 	vulkanInstance.queues.transferQueue,
+	// 	attributeIndex * slotSize
+	// );
 
-	if (attributeIndex == 0)
-	{
-		vulkanGeometry.vertexCount = uint32(attribute.count / attrDef.ValueSize());
-		mesh.geometry.ComputeBounds();
-	}
+	// if (attributeIndex == 0)
+	// {
+	// 	vulkanGeometry.vertexCount = uint32(attribute.count / attrDef.ValueSize());
+	// 	mesh.geometry.ComputeBounds();
+	// }
 
 	return true;
 }
@@ -317,7 +317,7 @@ bool VulkanResourceManager::UpdateMaterialVariable(mesh: *Mesh, variableIndex: u
 	stagingBuffer := vulkanInstance.GetStagingBuffer();
 	stagingBuffer.StagedBufferCopy(
 		vulkanInstance.device,
-		(mesh.material.variables + offset) as *byte,
+		(mesh.material.variables.data + offset) as *byte,
 		size,
 		vulkanMesh.material.variables.buffer,
 		vulkanInstance.transferCommands,
@@ -368,23 +368,23 @@ bool VulkanResourceManager::RemoveMesh(mesh: *Mesh)
 	resourceID := mesh.gpuResourceID;
 	if (!this.meshes.Has(resourceID)) return false;
 
-	vulkanMesh := this.meshes.Get(resourceID);
+	// vulkanMesh := this.meshes.Get(resourceID);
 
-	vulkanGeometry := vulkanMesh.geometry;
-	for (i .. vulkanGeometry.attributes.count)
-	{
-		if (mesh.geometry.attributes[i].count) this.RetireAlloc(vulkanGeometry.attributes[i]);
-		this.RetireSlot(VulkanRetiredKind.BindlessBuffer, vulkanGeometry.attributeBufferSlots[i]);
-	}
-	delete vulkanGeometry.attributes;
-	delete vulkanGeometry.attributeBufferSlots;
+	// vulkanGeometry := vulkanMesh.geometry;
+	// for (i .. vulkanGeometry.attributes.count)
+	// {
+	// 	if (mesh.geometry.attributes[i].count) this.RetireAlloc(vulkanGeometry.attributes[i]);
+	// 	this.RetireSlot(VulkanRetiredKind.BindlessBuffer, vulkanGeometry.attributeBufferSlots[i]);
+	// }
+	// delete vulkanGeometry.attributes;
+	// delete vulkanGeometry.attributeBufferSlots;
 
-	this.RetireBuffer(vulkanGeometry.attributeSlots);
-	this.RetireBuffer(vulkanGeometry.variables);
-	this.RetireBuffer(vulkanMesh.material.textureSlots);
-	this.RetireBuffer(vulkanMesh.material.variables);
+	// this.RetireBuffer(vulkanGeometry.attributeSlots);
+	// this.RetireBuffer(vulkanGeometry.variables);
+	// this.RetireBuffer(vulkanMesh.material.textureSlots);
+	// this.RetireBuffer(vulkanMesh.material.variables);
 
-	this.meshes.Remove(resourceID);
+	// this.meshes.Remove(resourceID);
 	return true;
 }
 

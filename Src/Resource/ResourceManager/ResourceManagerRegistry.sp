@@ -1,25 +1,23 @@
 package Resource
 
-resourceManagers := Map<uint32, *ResourceManager<any>>();
+resourceManagers := Map<uint32, *ResourceManager>();
 
-*ResourceManager<ArgType> CreateResourceManager<ArgType>(
+*ResourceManager CreateResourceManager(
 		name: [4]byte,
-		initializeTypes: ::(*ResourceManager<ArgType>),
-		getResourceType: ::*_Type(*ArgType),
+		initializeTypes: ::(*ResourceManager),
 		onRelease: ::(ResourceHandle) = null
 	)
 {
 	id := ((fixed name) as *uint32)~;
 	assert id, "Resource manager name can be not null";
 
-	resourceManager := new ResourceManager<ArgType>();
+	resourceManager := new ResourceManager();
 	resourceManager.id = id;
-	resourceManager.getResourceType = getResourceType;
 	resourceManager.onRelease = onRelease;
 
 	initializeTypes(resourceManager);
 
-	resourceManagers.Insert(id, resourceManager as *ResourceManager<any>);
+	resourceManagers.Insert(id, resourceManager);
 
 	return resourceManager;
 }
@@ -30,22 +28,18 @@ resourceManagers := Map<uint32, *ResourceManager<any>>();
 	return resourceManager.GetResource<Type>(handle);
 }
 
-*Resource<Type> TakeResourceRef<Type>(handle: ResourceHandle)
+TakeResourceRef(handle: ResourceHandle)
 {
+	if (!handle.Valid()) return;
 	resourceManager := resourceManagers[handle.manager]~;
-	return resourceManager.ReferenceResource<Type>(handle);
+	resourceManager.ReferenceResource(handle);
 }
 
 ReleaseResourceRef(handle: ResourceHandle)
 {
+	if (!handle.Valid()) return;
 	resourceManager := resourceManagers[handle.manager]~;
 	resourceManager.ReleaseResource(handle);
-}
-
-ResourceHandle CreateSubResource<Type>(parent: ResourceHandle, arg: *any)
-{
-	resourceManager := resourceManagers[parent.manager]~;
-	return resourceManager.CreateSubResource<Type>(parent, arg);
 }
 
 AddSubResource(parent: ResourceHandle, dependency: ResourceHandle)

@@ -77,6 +77,13 @@ state GPUAllocation
     kind: GPUAllocationKind
 }
 
+state GPUMemoryRegion
+{
+    memory: GPUMemory,
+    offset: uint64,
+    size: uint64
+}
+
 state GPUTLSFNode
 {
     offset: uint64,
@@ -331,6 +338,23 @@ state GPUAllocator
     this.handlesLock.Unlock();
 
     return ptr;
+}
+
+GPUMemoryRegion GPUAllocator::GetAllocationMemory(allocHandle: GPUAllocHandle)
+{
+    region := GPUMemoryRegion();
+
+    this.handlesLock.Lock();
+    alloc := this.GetAllocation(allocHandle);
+    if (alloc)
+    {
+        region.memory = this.blocks[alloc.blockIndex].memory;
+        region.offset = alloc.offset;
+        region.size = alloc.size;
+    }
+    this.handlesLock.Unlock();
+
+    return region;
 }
 
 bool GPUAllocator::FindBlock(requirements: GPUMemoryRequirements, memoryFlags: GPUMemoryFlags, alloc: *GPUAllocation)

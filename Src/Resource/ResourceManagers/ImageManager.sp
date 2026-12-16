@@ -18,16 +18,14 @@ state ImageResourceArg
 {
 	uri: string,
 	basePath: string,
-	parent: ResourceHandle,
 	uriIsImage := false
 }
 
-ImageResourceManager := Resource.CreateResourceManager<ImageResourceArg>(
+ImageResourceManager := Resource.CreateResourceManager(
 	['i', 'm', 'g', '_'],
-	::(manager: *ResourceManager<ImageResourceArg>) {
+	::(manager: *ResourceManager) {
 		manager.RegisterResourceType<ImageResource>(CreateImageKey, ImageManagerLoad);
 	},
-	::*_Type(param: *ImageResourceArg) => return #typeof ImageResource,
 	::(handle: ResourceHandle) {
 		ECS.instance.events.Emit<uint32>(ImageDeletedEvent, handle.id);
 		resource := Resource.GetResource<ImageResource>(handle);
@@ -76,9 +74,8 @@ ResourceHandle LoadImageResource(uri: string, basePath: string = "", parent: Res
 	textureParam := ImageResourceArg();
 	textureParam.uri = uri;
 	textureParam.basePath = basePath;
-	textureParam.parent = parent;
 
-	return ImageResourceManager.LoadResource(textureParam);
+	return ImageResourceManager.LoadResource<ImageResource>(textureParam@, parent);
 }
 
 ResourceHandle CreateImageResource(imageData: string, basePath: string = "", parent: ResourceHandle = InvalidResourceHandle)
@@ -86,8 +83,7 @@ ResourceHandle CreateImageResource(imageData: string, basePath: string = "", par
 	textureParam := ImageResourceArg();
 	textureParam.uri = imageData;
 	textureParam.basePath = basePath;
-	textureParam.parent = parent;
 	textureParam.uriIsImage = true;
 
-	return ImageResourceManager.LoadResource(textureParam);
+	return ImageResourceManager.LoadResource<ImageResource>(textureParam@, parent);
 }

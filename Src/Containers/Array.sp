@@ -59,6 +59,13 @@ Array::Free()
 	return this.AsBuiltin();
 }
 
+Array::FromBuiltin(arr: []Type)
+{
+	this.count = arr.count;
+	this.capacity = arr.capacity;
+	this.mem = arr.memory;
+}
+
 []Type Array::AsBuiltin()
 {
 	arr := []Type;
@@ -118,6 +125,14 @@ Array::Insert(item: Type, index: uint32)
 {
 	if (!this.count) return null;
 	return this[this.count - 1]@;
+}
+
+Type Array::Pop()
+{
+	assert this.count, "Cannot pop an element from an empty array";
+	popped := this[this.count - 1];
+	this.count -= 1;
+	return popped; 
 }
 
 Array::Shift(index: uint32)
@@ -180,6 +195,21 @@ bool Array::RemoveAll(item: Type, equals: ::bool(Type, Type) = DefaultEqual<Type
     this.count = writeIndex;
     
     return removed;
+}
+
+Type Array::RemoveIndex(index: uint32)
+{
+	assert index < this.count, "Index to remove is out of bounds";
+	
+	item := this[index]~;
+
+	for (i := index .. this.count - 1)
+	{
+		this[i] = this[i + 1];
+	}
+
+	this.count -= 1;
+	return item;
 }
 
 bool Array::Has(item: Type, equals: ::bool(Type, Type) = DefaultEqual<Type>)

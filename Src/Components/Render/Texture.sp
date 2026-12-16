@@ -28,10 +28,12 @@ state Texture
 	minFilter: TextureFilter,
 
 	wrapU: TextureWrap,
-	wrapV: TextureWrap
+	wrapV: TextureWrap,
+
+	gpuHandle: uint32
 }
 
 Texture::delete
 {
-	if (this.imageHandle.Valid()) ReleaseResourceRef(this.imageHandle);
+	ReleaseResourceRef(this.imageHandle);
 }

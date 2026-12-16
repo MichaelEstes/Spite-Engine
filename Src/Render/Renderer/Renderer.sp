@@ -276,11 +276,14 @@ RendererComponent := ECS.RegisterComponent<Renderer>(
 	::(entity: Entity, renderer: *Renderer, scene: Scene)
 	{
         InitializeRHIInstance();
-        InitializeRendererEvents();
+
+        device := GetRHIDevice();
+
+        InitializeRendererEvents(device);
 
 		windowData := scene.GetComponent<WindowData>(entity);
         renderer.window = windowData.window;
-        renderer.device = GetRHIDevice();
+        renderer.device = device;
         renderer.self = entity;
         renderer.renderGraph = RenderGraph(renderer.device, renderer.renderPasses@);
 

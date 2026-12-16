@@ -138,3 +138,16 @@ uint32 EntityComponentArray::Count() => this.capacity;
 	copy_bytes(dst, data, size);
 	return dst;
 }
+
+uint32 EntityComponentArray::GetIndexForValue(value: *Type)
+{
+	start := this.componentArr[0];
+	end := this.componentArr[this.capacity - 1];
+
+	if (value < start || value > end) return uint32(0);
+
+	offset := (value - start) as uint;
+	itemSize := #sizeof Type;
+
+	return offset / itemSize;
+}

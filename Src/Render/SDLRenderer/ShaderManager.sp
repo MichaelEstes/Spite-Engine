@@ -16,12 +16,11 @@ state ShaderResourceArg
 	entry: string
 }
 
-ShaderResourceManager := Resource.CreateResourceManager<ShaderResourceArg>(
+ShaderResourceManager := Resource.CreateResourceManager(
 	['s', 'h', 'd', 'r'],
-	::(manager: *ResourceManager<ShaderResourceArg>) {
+	::(manager: *ResourceManager) {
 		manager.RegisterResourceType<ShaderResource>(CreateShaderKey, ShaderManagerLoad);
 	},
-	::*_Type(param: *ShaderResourceArg) => return #typeof ShaderResource,
 	::(handle: ResourceHandle)
 	{
 		resource := Resource.GetResource<ShaderResource>(handle);
@@ -70,5 +69,5 @@ ResourceHandle UseShader(uri: string, stage: GPUShaderStage, entry: string)
 	shaderParam.stage = stage;
 	shaderParam.entry = entry;
 
-	return ShaderResourceManager.LoadResource(shaderParam);
+	return ShaderResourceManager.LoadResource<ShaderResource>(shaderParam@);
 }

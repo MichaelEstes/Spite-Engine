@@ -1,5 +1,7 @@
 package Queue
 
+import ArrayView
+
 state Queue<Type, InitialCapacity = 16>
 {
 	mem: Allocator<Type>
@@ -13,6 +15,12 @@ Queue::()
 {
 	this.mem.Alloc(InitialCapacity);
 	this.capacity = InitialCapacity;
+}
+
+Queue::(size: uint32)
+{
+	this.mem.Alloc(size);
+	this.capacity = size;
 }
 
 Queue::delete
@@ -39,6 +47,25 @@ Type Queue::Dequeue()
 	return value;
 }
 
+*Type Queue::Peak()
+{
+	if (this.count == 0) return null;
+
+	return this.mem[this.front];
+}
+
+bool Queue::Has(item: Type, equals: ::bool(Type, Type) = DefaultEqual<Type>)
+{
+	for (i .. this.count)
+	{
+		index := (this.front + i) % this.capacity;
+		arrItem := this.mem[index]~;
+		if (equals(arrItem, item)) return true;
+	}
+
+	return false;
+}
+
 Queue::Expand()
 {
 	this.SizeTo((this.capacity + 1) * 2);
@@ -53,11 +80,23 @@ Queue::ExpandAtLeastTo(size: uint)
 
 Queue::SizeTo(capacity: uint)
 {
-	this.mem.Resize(capacity, this.capacity);
+	mem := Allocator<Type>().Alloc(capacity);
+	for (i .. this.count)
+	{
+		index := (this.front + i) % this.capacity;
+		mem[i]~ = this.mem[index]~;
+	}
+
+	this.mem.Dealloc(this.capacity);
+	this.mem = mem;
+	this.front = 0;
+	this.back = this.count;
 	this.capacity = capacity;
 }
 
 Queue::Clear()
 {
 	this.count = 0;
+	this.back = 0;
+	this.front = 0;
 }

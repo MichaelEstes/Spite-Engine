@@ -341,6 +341,32 @@ Scene::SetComponentUntyped(entity: Entity, data: *any, component: Component)
 	return null;
 }
 
+Entity Scene::GetComponentEntity<Type>(componentValue: *Type)
+{
+	component := instance.GetComponent<Type>();
+	id := component.id
+	entity := Entity();
+	switch (component.kind)
+	{
+		case (ComponentKind.Common)
+		{
+			componentArrPtr := this.GetCommon<Type>(id);
+			if (!componentArrPtr) break;
+			
+			entity = this.RegisterEntity(componentArrPtr.GetIndexForValue(componentValue));
+		}
+		case (ComponentKind.Sparse)
+		{
+			componentMapPtr := this.GetSparse<Type>(id);
+			if (!componentMapPtr) break;
+			
+			entity = this.RegisterEntity(componentMapPtr.GetIndexForValue(componentValue));
+		}
+	}
+
+	return entity;
+}
+
 Scene::RemoveComponent<Type>(entity: Entity)
 {
 	component := instance.GetComponent<Type>();
