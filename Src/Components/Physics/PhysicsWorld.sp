@@ -46,10 +46,10 @@ QueuePhysicsJobs(scene: *Scene, job: ::(*void), args: **void, count: uint32)
 
 PhysicsWorldComponent := ECS.RegisterComponent<PhysicsWorld>(
 	ComponentKind.Singleton,
-    ::(entity: Entity, world: *PhysicsWorld, scene: Scene) {
+    ::(scene: Scene, entity: Entity, world: *PhysicsWorld) {
 
 	},
-    ::(entity: Entity, world: *PhysicsWorld, scene: Scene) {
+    ::(scene: Scene, entity: Entity, world: *PhysicsWorld) {
         if (world.system)
         {
             JPH_PhysicsSystem_Destroy(world.system);

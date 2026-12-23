@@ -63,6 +63,8 @@ state Geometry
     variables: ShaderVariables,
     indices: Attribute<uint16>,
     bounds: AABB,
+    
+    gpuBoundsHandle: uint32,
 
     defHandle: AssetDefHandle,
         

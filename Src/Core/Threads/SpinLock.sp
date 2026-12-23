@@ -19,7 +19,7 @@ SpinLock::Lock()
 
 bool SpinLock::TryLock()
 {
-	return this.lock.Exchange(true, MemoryOrder.Acquire);
+	return !this.lock.Exchange(true, MemoryOrder.Acquire);
 }
 
 SpinLock::Unlock()

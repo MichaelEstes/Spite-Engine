@@ -21,7 +21,7 @@ InitializeRendererEvents(device: *GPUDevice)
 			scene := sceneEntity.scene;
 			entity := sceneEntity.entity;
 			mesh := scene.GetComponent<Mesh>(entity);
-			renderResourceManager.UploadMesh(scene, entity, mesh);
+			renderResourceManager.CreateMesh(scene, entity, mesh);
 		}
 	);
 

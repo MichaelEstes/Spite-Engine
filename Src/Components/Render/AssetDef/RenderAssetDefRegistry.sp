@@ -9,7 +9,7 @@ import ECS
 
 state AssetDefHandle
 {
-    handle: uint32 = uint32(0)
+    id: uint32 = uint32(0)
 }
 
 state RenderAssetVariableAllocator
@@ -85,7 +85,7 @@ InitializeRenderAssetDefs()
 
 *AssetDef GetAssetDefWithHandle(handle: AssetDefHandle)
 {
-    return assetDefRegistry.assetDefs[handle.handle];
+    return assetDefRegistry.assetDefs[handle.id];
 }
 
 AssetDefHandle AssetDefNameToHandle(name: string)
@@ -97,7 +97,7 @@ AssetDefHandle AssetDefNameToHandle(name: string)
 
 *void AllocateVertexVariableSet(defHandle: AssetDefHandle)
 {
-    allocator := assetDefRegistry.assetDefAllocators.Get(defHandle.handle);
+    allocator := assetDefRegistry.assetDefAllocators.Get(defHandle.id);
     return alloc(allocator.vertexSetSize);
     // mem := allocator.vertexAllocator.Alloc();
     // return mem;
@@ -110,7 +110,7 @@ FreeVertexVariableSet(defHandle: AssetDefHandle, ptr: *void)
 
 *void AllocateFragmentVariableSet(defHandle: AssetDefHandle)
 {
-    allocator := assetDefRegistry.assetDefAllocators.Get(defHandle.handle);
+    allocator := assetDefRegistry.assetDefAllocators.Get(defHandle.id);
     return alloc(allocator.fragmentSetSize);
     // mem := allocator.fragmentAllocator.Alloc();
     // return mem;

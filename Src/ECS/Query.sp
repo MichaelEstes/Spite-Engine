@@ -254,7 +254,7 @@ QueryIterator Query::Result()
 		compArr := this.scene.tagComponents.Get(tagComponent.id);
 		if (compArr)
 		{
-			currCount := compArr.SetBitsCount();
+			currCount := compArr.CountOfSetBits();
 			if (currCount < leastComponentCount)
 			{
 				leastComponentCount = currCount;

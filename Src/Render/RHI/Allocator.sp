@@ -189,7 +189,7 @@ GPUBlock::InsertFree(nodeIndex: uint32)
     this.freeHeads[bucket] = nodeIndex;
 
     this.firstLevelBitmap = this.firstLevelBitmap | (uint64(1) << index.firstLevel);
-    secondLevelBit := uint16(1 << index.secondLevel);
+    secondLevelBit := (1 << index.secondLevel) as uint16;
     this.secondLevelBitmaps[index.firstLevel] = this.secondLevelBitmaps[index.firstLevel] | secondLevelBit;
 }
 
@@ -208,7 +208,7 @@ GPUBlock::RemoveFree(nodeIndex: uint32)
     this.freeHeads[bucket] = node.nextFree;
     if (node.nextFree != InvalidGPUIndex) return;
 
-    secondLevelBit := uint16(1 << index.secondLevel);
+    secondLevelBit := (1 << index.secondLevel) as uint16;
     this.secondLevelBitmaps[index.firstLevel] = this.secondLevelBitmaps[index.firstLevel] ^ secondLevelBit;
     if (!this.secondLevelBitmaps[index.firstLevel])
     {
@@ -221,7 +221,7 @@ uint32 GPUBlock::FindFree(size: uint64)
     index := GPUTLSFMapSize(GPUTLSFRoundUpSize(size));
     if (index.firstLevel >= GPUTLSFFirstLevelCount) return InvalidGPUIndex;
 
-    secondLevelMap := uint(this.secondLevelBitmaps[index.firstLevel]) & (uint(-1) << index.secondLevel);
+    secondLevelMap := (this.secondLevelBitmaps[index.firstLevel] as uint) & (uint(-1) << index.secondLevel);
     if (!secondLevelMap)
     {
         if (index.firstLevel + 1 >= GPUTLSFFirstLevelCount) return InvalidGPUIndex;
@@ -230,7 +230,7 @@ uint32 GPUBlock::FindFree(size: uint64)
         if (!firstLevelMap) return InvalidGPUIndex;
 
         index.firstLevel = GPULowestSetBit(firstLevelMap);
-        secondLevelMap = uint(this.secondLevelBitmaps[index.firstLevel]);
+        secondLevelMap = this.secondLevelBitmaps[index.firstLevel] as uint;
     }
 
     index.secondLevel = GPULowestSetBit(secondLevelMap);
@@ -376,6 +376,7 @@ bool GPUAllocator::FindBlock(requirements: GPUMemoryRequirements, memoryFlags: G
                 alloc.blockIndex = i as uint16;
                 alloc.nodeIndex = nodeIndex;
                 alloc.size = requirements.size;
+
                 return true;
             }
         }

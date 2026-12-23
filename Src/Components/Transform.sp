@@ -35,11 +35,11 @@ Transform::RotateAround(axis: Norm<Vec3>, angle: float32)
 
 TransformComponent := ECS.RegisterComponent<Transform>(
 	ComponentKind.Common, 
-	::(entity: Entity, transform: *Transform, scene: Scene) 
+	::(scene: Scene, entity: Entity, transform: *Transform) 
 	{
 		//log "Removing transform: ", transform;
 	}
-	::(entity: Entity, transform: *Transform, scene: Scene) 
+	::(scene: Scene, entity: Entity, transform: *Transform) 
 	{
 		SetTransformDirty(scene, entity);
 	}

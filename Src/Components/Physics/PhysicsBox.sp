@@ -14,10 +14,10 @@ state PhysicsBox
 
 PhysicsBoxComponent := ECS.RegisterComponent<PhysicsBox>(
 	ComponentKind.Sparse,
-    ::(entity: Entity, box: *PhysicsBox, scene: Scene) {
+    ::(scene: Scene, entity: Entity, box: *PhysicsBox) {
 
 	},
-    ::(entity: Entity, box: *PhysicsBox, scene: Scene) {
+    ::(scene: Scene, entity: Entity, box: *PhysicsBox) {
         layer := PhysicsLayers.Moving;
         activation := ActivationMode.Activate;
         if (box.motionType == MotionMode.Static)

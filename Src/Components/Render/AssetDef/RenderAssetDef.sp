@@ -232,7 +232,8 @@ uint32 VariableSet::GetSetsValueSize()
     {
         size += var.def.ValueSize();
     }
-    return size;
+
+    return align_up(size, 4);
 }
 
 VariableSet VariableSet::Clone()

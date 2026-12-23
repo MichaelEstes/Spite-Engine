@@ -56,12 +56,12 @@ EditorWindow::delete
 
 EditorWindowComponent := ECS.RegisterComponent<EditorWindow>(
 	ComponentKind.Sparse, 
-	::(entity: Entity, editorWindow: *EditorWindow, scene: Scene) 
+	::(scene: Scene, entity: Entity, editorWindow: *EditorWindow) 
 	{
         scene.RemoveComponent<ImGuiWindow>(entity);
 		delete editorWindow~;
 	},
-    ::(entity: Entity, editorWindow: *EditorWindow, scene: Scene)
+    ::(scene: Scene, entity: Entity, editorWindow: *EditorWindow)
 	{
         editorWindow.sceneEntity.entity = entity;
         scene.SetComponent<ImGuiWindow>(entity, ImGuiWindow(

@@ -82,7 +82,7 @@ ShaderResourceManager := Resource.CreateResourceManager(
 	}
 );
 
-ResourceKey CreateShaderKey(param: *ShaderResourceArg) => ResourceKey(param.assetDefHandle.handle as uint);
+ResourceKey CreateShaderKey(param: *ShaderResourceArg) => ResourceKey(param.assetDefHandle.id as uint);
 
 ShaderManagerLoad(resourceArg: *ResourceArg<ShaderResourceArg>, resource: *Resource<ShaderResource>)
 {

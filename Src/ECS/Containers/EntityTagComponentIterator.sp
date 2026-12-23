@@ -17,16 +17,14 @@ EntityTagComponentIterator::(scene: *Scene, componentKind: ComponentKind,
 
 Iterator EntityTagComponentIterator::operator::in()
 {
-	return {null, -1};
+	if (!this.container) return {null, -1};
+	return {this.container.GetMemory(), -1};
 }
 
 bool EntityTagComponentIterator::next(it: Iterator)
 {
 	if (!this.container) return false;
-	it.index += 1;
-	bitSet := this.container~;
-	while (it.index < bitSet.bitCount && !bitSet[it.index]) it.index += 1;
-	return it.index < bitSet.bitCount;
+	return this.container.next(it);
 }
 
 Entity EntityTagComponentIterator::current(it: Iterator)

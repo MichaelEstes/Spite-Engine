@@ -14,10 +14,10 @@ state PhysicsSphere
 
 PhysicsSphereComponent := ECS.RegisterComponent<PhysicsSphere>(
 	ComponentKind.Sparse,
-    ::(entity: Entity, sphere: *PhysicsSphere, scene: Scene) {
+    ::(scene: Scene, entity: Entity, sphere: *PhysicsSphere) {
 
 	},
-    ::(entity: Entity, sphere: *PhysicsSphere, scene: Scene) {
+    ::(scene: Scene, entity: Entity, sphere: *PhysicsSphere) {
         layer := PhysicsLayers.Moving;
         activation := ActivationMode.Activate;
         if (sphere.motionType == MotionMode.Static)

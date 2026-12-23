@@ -60,15 +60,15 @@ FrameAllocator::(blockSize: uint32)
 	return this.Alloc(size) as *Type;
 }
 
-Array<Type, InvalidResizeFunc> FrameAllocator::AllocArray<Type>(count: uint32)
+Array<Type, InvalidResizeFunc> FrameAllocator::AllocArray<Type>(capacity: uint32)
 {
 	itemSize := #sizeof Type;
-	totalSize := itemSize * count;
+	totalSize := itemSize * capacity;
 	ptr := this.Alloc(totalSize);
 
 	arr := Array<Type, InvalidResizeFunc>();
 	arr.count = 0;
-	arr.capacity = count;
+	arr.capacity = capacity;
 	arr.mem.ptr = ptr;
 	return arr;
 }

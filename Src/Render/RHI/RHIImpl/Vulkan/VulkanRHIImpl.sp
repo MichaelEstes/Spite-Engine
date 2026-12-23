@@ -1761,7 +1761,8 @@ BindingLayout VulkanCreateBindlessLayout(device: *GPUDevice, desc: BindlessLayou
 		layoutBinding.stageFlags = desc.stages as uint32;
 
 		bindingFlags[i]~ = VkDescriptorBindingFlagBits.VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
-						   VkDescriptorBindingFlagBits.VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+						   VkDescriptorBindingFlagBits.VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
+						   VkDescriptorBindingFlagBits.VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT;
 	}
 
 	bindingFlagsInfo := VkDescriptorSetLayoutBindingFlagsCreateInfo();
@@ -1796,7 +1797,7 @@ WriteDescriptor(device: *VkDevice_T, set: *VkDescriptorSet_T, item: BindingSetIt
 	write.sType = VkStructureType.VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 	write.dstSet = set;
 	write.dstBinding = item.slot;
-	write.dstArrayElement = item.arrayElement;
+	write.dstArrayElement = item.index;
 	write.descriptorCount = 1;
 	write.descriptorType = item.type as VkDescriptorType;
 
@@ -1978,7 +1979,7 @@ VulkanDestroyDescriptorTable(device: *GPUDevice, table: DescriptorTable)
 
 bool VulkanWriteDescriptorTable(device: *GPUDevice, table: DescriptorTable, item: BindingSetItem)
 {
-	if (item.arrayElement >= table.capacity) return false;
+	if (item.index >= table.capacity) return false;
 
 	vulkanDevice := device.handle as *VulkanDevice;
 	vulkanTable := table.handle as *VulkanDescriptorTable;
@@ -2164,6 +2165,7 @@ uint32 BuildVulkanQueueCreateInfos(families: VulkanQueueFamilies, infos: *VkDevi
     features12.shaderSampledImageArrayNonUniformIndexing = VkTrue;
     features12.runtimeDescriptorArray = VkTrue;
     features12.descriptorBindingPartiallyBound = VkTrue;
+    features12.descriptorBindingUpdateUnusedWhilePending = VkTrue;
     features12.descriptorBindingVariableDescriptorCount = VkTrue;
     features12.descriptorBindingSampledImageUpdateAfterBind = VkTrue;
     features12.descriptorBindingStorageBufferUpdateAfterBind = VkTrue;

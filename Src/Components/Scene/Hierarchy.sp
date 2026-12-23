@@ -11,7 +11,7 @@ state Hierarchy
 
 HierarchyComponent := ECS.RegisterComponent<Hierarchy>(
 	ComponentKind.Common, 
-	::(entity: Entity, hierarchy: *Hierarchy, scene: Scene) 
+	::(scene: Scene, entity: Entity, hierarchy: *Hierarchy) 
 	{
 		delete hierarchy.children;
 	}

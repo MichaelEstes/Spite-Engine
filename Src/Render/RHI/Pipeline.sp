@@ -18,6 +18,10 @@ enum PipelineStageFlags: uint64
     AccelerationStructureBuild = 1 << 25,
     Copy = 1 << 32,
     Resolve = 1 << 33,
+    Blit = 1 << 34,
+    Clear =  1 << 35
+
+    AllTransfer = 1 << 12,
     Host = 1 << 14,
     AllGraphics = 1 << 15,
     All = 1 << 16

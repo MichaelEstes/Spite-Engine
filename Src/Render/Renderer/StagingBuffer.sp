@@ -4,7 +4,7 @@ import RHI
 import Math
 import Array
 
-UpdateBuffer(commands: Commands, dstBuffer: Buffer, data: *byte, size: uint64, dstOffset: uint64 = 0)
+UpdateBuffer(commands: Commands, dstBuffer: Buffer, data: *void, size: uint64, dstOffset: uint64 = 0)
 {
 	assert (size % 4) == 0, "size must be a multiple of 4";
 	assert (dstOffset % 4) == 0, "dstOffset must be a multiple of 4";
@@ -26,16 +26,16 @@ UpdateBuffer(commands: Commands, dstBuffer: Buffer, data: *byte, size: uint64, d
 
 state StagingBuffer
 {
-	size: uint64 = 32 * 1024 * 1024,
 	allocated: AllocatedBuffer,
-	mapped: *byte
+	mapped: *byte,
+
+	size: uint64 = 32 * 1024 * 1024,
+	currentOffset: uint64
 }
 
-state StagingBatch
+StagingBuffer::(device: *GPUDevice)
 {
-	commands: Commands,
-	queue: GPUQueue,
-	stagingOffset: uint64
+	this.Create(device);
 }
 
 StagingBuffer::Create(device: *GPUDevice)
@@ -53,93 +53,42 @@ StagingBuffer::Destroy(device: *GPUDevice)
 	this.mapped = null;
 }
 
-StagingBuffer::SubmitCommands(commands: Commands, queue: GPUQueue)
+StagingBuffer::TransferComplete()
 {
-	submitDesc := SubmitDesc();
-	submitDesc.commands.FromBuiltin([commands,]);
-
-	queue.Submit(queue, submitDesc);
-	queue.WaitIdle(queue);
+	this.currentOffset = 0;
 }
 
-StagingBuffer::StagedBufferCopy(data: *byte, size: uint64, dstBuffer: Buffer,
-								commands: Commands, queue: GPUQueue, dstOffset: uint64 = 0)
+bool StagingBuffer::CanStage(size: uint64) => 
 {
-	srcOffset := uint64(0);
-	toCopy := size;
-
-	while (toCopy)
-	{
-		copySize := Math.UMin(toCopy, this.size);
-		copy_bytes(this.mapped, data + srcOffset, copySize);
-
-		regions := Array<BufferCopyRegion>();
-		regions.FromBuiltin([BufferCopyRegion:{uint64(0), dstOffset + srcOffset, copySize},]);
-
-		commands.Begin(commands);
-		commands.CopyBuffer(commands, this.allocated.buffer, dstBuffer, regions);
-		commands.End(commands);
-
-		this.SubmitCommands(commands, queue);
-
-		srcOffset += copySize;
-		toCopy -= copySize;
-	}
+	remainingSize := this.size - this.currentOffset;
+	return remainingSize > size;
 }
 
-StagingBuffer::BeginBatch(batch: *StagingBatch, commands: Commands, queue: GPUQueue)
+bool StagingBuffer::StageBufferCopy(data: *void, size: uint64, dstBuffer: Buffer,
+									commands: Commands, dstOffset: uint64 = 0)
 {
-	batch.commands = commands;
-	batch.queue = queue;
-	batch.stagingOffset = 0;
+	if (!this.CanStage(size)) return false;
 
-	commands.Begin(commands);
+	copy_bytes(this.mapped + this.currentOffset, data, size);
+
+	regions := Array<BufferCopyRegion>();
+	regions.FromBuiltin([BufferCopyRegion:{this.currentOffset, dstOffset, size},]);
+
+	commands.CopyBuffer(commands, this.allocated.buffer, dstBuffer, regions);
+
+	return true;
 }
 
-StagingBuffer::BatchCopy(batch: *StagingBatch, data: *byte, size: uint64, dstBuffer: Buffer, dstOffset: uint64 = 0)
+bool StagingBuffer::StageImageCopy(data: *void, size: uint64, dstImage: Image, 
+							  	   width: uint32, height: uint32,
+							  	   commands: Commands)
 {
-	commands := batch.commands;
+	if (!this.CanStage(size)) return false;
 
-	srcOffset := uint64(0);
-	toCopy := size;
-
-	while (toCopy)
-	{
-		if (batch.stagingOffset >= this.size)
-		{
-			commands.End(commands);
-			this.SubmitCommands(commands, batch.queue);
-			commands.Begin(commands);
-			batch.stagingOffset = 0;
-		}
-
-		copySize := Math.UMin(toCopy, this.size - batch.stagingOffset);
-		copy_bytes(this.mapped + batch.stagingOffset, data + srcOffset, copySize);
-
-		regions := Array<BufferCopyRegion>();
-		regions.FromBuiltin([BufferCopyRegion:{batch.stagingOffset, dstOffset + srcOffset, copySize},]);
-		commands.CopyBuffer(commands, this.allocated.buffer, dstBuffer, regions);
-
-		batch.stagingOffset += copySize;
-		srcOffset += copySize;
-		toCopy -= copySize;
-	}
-}
-
-StagingBuffer::EndBatch(batch: *StagingBatch)
-{
-	batch.commands.End(batch.commands);
-	this.SubmitCommands(batch.commands, batch.queue);
-}
-
-StagingBuffer::StagedImageCopy(data: *byte, size: uint64, dstImage: Image, width: uint32, height: uint32,
-							   commands: Commands, queue: GPUQueue)
-{
-	assert size <= this.size, "StagingBuffer::StagedImageCopy Image too large for staging buffer";
 	copy_bytes(this.mapped, data, size);
 
 	region := BufferImageCopyRegion();
-	region.bufferOffset = 0;
+	region.bufferOffset = this.currentOffset;
 	region.bufferRowLength = 0;
 	region.bufferImageHeight = 0;
 	region.imageExtent = uint32:[width, height, uint32(1)];
@@ -147,10 +96,8 @@ StagingBuffer::StagedImageCopy(data: *byte, size: uint64, dstImage: Image, width
 	regions := Array<BufferImageCopyRegion>();
 	regions.FromBuiltin([region,]);
 
-	commands.Begin(commands);
 	commands.CopyBufferToImage(commands, this.allocated.buffer, dstImage, regions);
-	commands.End(commands);
-
-	this.SubmitCommands(commands, queue);
+	
+	return true;
 }
 

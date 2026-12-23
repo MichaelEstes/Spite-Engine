@@ -33,7 +33,7 @@ state SingletonTest
 
 testComponent := ECS.RegisterComponent<Test>(
 	ComponentKind.Sparse, 
-	::(entity: Entity, test: *Test, scene: Scene) {
+	::(scene: Scene, entity: Entity, test: *Test) {
 		//log "Removing test component: ", test;
 	}
 );
@@ -44,17 +44,24 @@ singletonTestComponent := ECS.RegisterComponent<SingletonTest>(
 
 tagTestComponent := ECS.RegisterTagComponent(
 	"Test sparse tag",
-	::(entity: Entity, scene: Scene) {
+	::(scene: Scene, entity: Entity) {
 		//log "Removing test sparse tag component: ", entity;
 	}
-	::(entity: Entity, scene: Scene) {
+	::(scene: Scene, entity: Entity) {
 		//log "Adding test sparse tag component: ", entity;
 	}
 );
 
+transformEnterQuery := RegisterReactiveQuery<Transform>(OnComponent.Enter);
+
 queryTestSystem := ECS.RegisterSystem(::(scene: Scene, dt: float) {
 	// log "Transform System called", dt;
 	
+	for (enteredTransform in IterateReactiveQuery(transformEnterQuery, scene))
+	{
+		// log "Entered transform", enteredTransform;
+	}
+
 	for (item in scene.Iterate<Transform>())
 	{
 		// log item;

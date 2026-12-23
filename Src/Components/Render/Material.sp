@@ -101,6 +101,6 @@ uint32 Material::SetTexture(name: string, texture: TextureMap)
     index := this.GetTextureIndex(name);
 	if (index == uint32(-1)) return index;
 
-	this.GetTextureValue(index)~ = texture;
+	this.GetTextureValue(index) = texture;
 	return index;
 }

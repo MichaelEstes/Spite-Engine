@@ -28,7 +28,7 @@ SphereMesh::(radius: float32, widthSegments: uint32, heightSegments: uint32, col
 SphereMeshComponent := ECS.RegisterComponent<SphereMesh>(
     ComponentKind.Sparse,
     null,
-    ::(entity: Entity, sphereMesh: *SphereMesh, scene: Scene)
+    ::(scene: Scene, entity: Entity, sphereMesh: *SphereMesh)
     {
         scene.RemoveComponent<Mesh>(entity);
 

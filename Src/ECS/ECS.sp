@@ -58,13 +58,13 @@ FrameSystemJob::(system: *FrameSystem, handle: **Fiber.JobHandle)
 }
 
 Component RegisterComponent<Type>(componentKind: ComponentKind = ComponentKind.Sparse,
-								  onRemove: ::(Entity, *Type, Scene) = null, 
-								  onEnter: ::(Entity, *Type, Scene) = null) 
+								  onRemove: ::(Scene, Entity, *Type) = null, 
+								  onEnter: ::(Scene, Entity, *Type) = null) 
 			=> instance.RegisterComponent<Type>(componentKind, onRemove, onEnter);
 
 TagComponent RegisterTagComponent(serializeName: string
-								  onRemove: ::(Entity, Scene) = null, 
-								  onEnter: ::(Entity, Scene) = null)
+								  onRemove: ::(Scene, Entity) = null, 
+								  onEnter: ::(Scene, Entity) = null)
 			=> instance.RegisterTagComponent(serializeName, onRemove, onEnter);
 
 *System RegisterSystem(run: ::(Scene, float), 
@@ -128,10 +128,13 @@ state ECS
 	tagComponentNameMap := Map<string, TagComponent>(),
 	tagComponentSerializeMap := SparseSet<string>(),
 	
-	componentRemoveCallbacks := SparseSet<::(Entity, *any, Scene)>(),
-	componentEnterCallbacks := SparseSet<::(Entity, *any, Scene)>(),
-	tagComponentRemoveCallbacks := SparseSet<::(Entity, Scene)>(),
-	tagComponentEnterCallbacks := SparseSet<::(Entity, Scene)>(),
+	componentRemoveCallbacks := SparseSet<::(Scene, Entity, *any)>(),
+	componentEnterCallbacks := SparseSet<::(Scene, Entity, *any)>(),
+	tagComponentRemoveCallbacks := SparseSet<::(Scene, Entity)>(),
+	tagComponentEnterCallbacks := SparseSet<::(Scene, Entity)>(),
+
+	componentRemoveReactiveQueries := SparseSet<Array<ReactiveQuery>>(),
+	componentEnterReactiveQueries := SparseSet<Array<ReactiveQuery>>(),
 
 	recycledScenes := Stack<uint16>(),
 	events := Event.Emitter(),
@@ -147,15 +150,15 @@ state ECS
 }
 
 Component ECS::RegisterComponent<Type>(componentKind: ComponentKind = ComponentKind.Sparse,
-									   onRemove: ::(Entity, *Type, Scene) = null, 
-									   onEnter: ::(Entity, *Type, Scene) = null)
+									   onRemove: ::(Scene, Entity, *Type) = null, 
+									   onEnter: ::(Scene, Entity, *Type) = null)
 {
 	type := #typeof Type;
 	assert !this.componentTypeMap.Has(type), "Cannot register a component twice";
 
 	// log "Registering Component: ", type.StateName(), (type as *void);
 	
-	defaultCallBack := ::(entity: Entity, comp: *Type, scene: Scene) {};
+	defaultCallBack := ::(scene: Scene, entity: Entity, comp: *Type) {};
 	if (!onRemove) onRemove = defaultCallBack;
 	if (!onEnter) onEnter = defaultCallBack;
 
@@ -171,12 +174,12 @@ Component ECS::RegisterComponent<Type>(componentKind: ComponentKind = ComponentK
 }
 
 TagComponent ECS::RegisterTagComponent(serializeName: string
-									   onRemove: ::(Entity, Scene) = null, 
-									   onEnter: ::(Entity, Scene) = null)
+									   onRemove: ::(Scene, Entity) = null, 
+									   onEnter: ::(Scene, Entity) = null)
 {
 	assert !this.tagComponentNameMap.Has(serializeName), "Tag component names must be unique";
 
-	defaultCallBack := ::(entity: Entity, scene: Scene) {};
+	defaultCallBack := ::(scene: Scene, entity: Entity) {};
 	if (!onRemove) onRemove = defaultCallBack;
 	if (!onEnter) onEnter = defaultCallBack;
 
@@ -252,31 +255,45 @@ Component ECS::GetComponent<Type>()
 
 Component ECS::GetComponentByID(id: uint32)
 {
-	return this.componentIDSet.Get(id)~;
+	return this.componentIDSet.GetUnsafe(id);
 }
 
-ECS::OnComponentRemove(id: uint32, entity: Entity, componentData: *any, scene: Scene)
+ECS::UpdateReactiveQueries(componentID: uint32, scene: Scene, entity: Entity, querySet: *SparseSet<Array<ReactiveQuery>>)
 {
-	callback := this.componentRemoveCallbacks.Get(id)~;
-	callback(entity, componentData, scene);
+	queries := querySet.Get(componentID);
+	if (queries)
+	{
+		for (query in queries~)
+		{
+			query.Update(scene, entity);
+		}
+	}
 }
 
-ECS::OnComponentEnter(id: uint32, entity: Entity, componentData: *any, scene: Scene)
+ECS::OnComponentRemove(id: uint32, scene: Scene, entity: Entity, componentData: *any)
 {
-	callback := this.componentEnterCallbacks.Get(id)~;
-	callback(entity, componentData, scene);
+	callback := this.componentRemoveCallbacks.GetUnsafe(id);
+	callback(scene, entity, componentData);
+	this.UpdateReactiveQueries(id, scene, entity, this.componentRemoveReactiveQueries@);
 }
 
-ECS::OnTagComponentRemove(id: uint32, entity: Entity, scene: Scene)
+ECS::OnComponentEnter(id: uint32, scene: Scene, entity: Entity, componentData: *any)
 {
-	callback := this.tagComponentRemoveCallbacks.Get(id)~;
-	callback(entity, scene);
+	callback := this.componentEnterCallbacks.GetUnsafe(id);
+	callback(scene, entity, componentData);
+	this.UpdateReactiveQueries(id, scene, entity, this.componentEnterReactiveQueries@);
 }
 
-ECS::OnTagComponentEnter(id: uint32, entity: Entity, scene: Scene)
+ECS::OnTagComponentRemove(id: uint32, scene: Scene, entity: Entity)
 {
-	callback := this.tagComponentEnterCallbacks.Get(id)~;
-	callback(entity, scene);
+	callback := this.tagComponentRemoveCallbacks.GetUnsafe(id);
+	callback(scene, entity);
+}
+
+ECS::OnTagComponentEnter(id: uint32, scene: Scene, entity: Entity)
+{
+	callback := this.tagComponentEnterCallbacks.GetUnsafe(id);
+	callback(scene, entity);
 }
 
 RunSystem(sceneSystem: *SceneSystem)
@@ -410,6 +427,7 @@ ECS::Frame()
 
 ECS::PreDraw()
 {
+	this.RunFrameSystems(this.systems.framePreDraw);
 	this.RunSystems(this.systems.onPreDraw, this.dt);
 }
 

@@ -27,7 +27,7 @@ BoxMesh::(width: float32, height: float32, depth: float32, color: Color)
 BoxMeshComponent := ECS.RegisterComponent<BoxMesh>(
     ComponentKind.Sparse,
     null,
-    ::(entity: Entity, boxMesh: *BoxMesh, scene: Scene)
+    ::(scene: Scene, entity: Entity, boxMesh: *BoxMesh)
     {
         scene.RemoveComponent<Mesh>(entity);
 

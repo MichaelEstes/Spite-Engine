@@ -303,11 +303,11 @@ bool ImGuiWindow::RemoveRenderFunc(renderFunc: ImGuiRenderFunc)
 
 ImGuiComponent := ECS.RegisterComponent<ImGuiWindow>(
 	ComponentKind.Sparse, 
-	::(entity: Entity, imGuiWindow: *ImGuiWindow, scene: Scene) 
+	::(scene: Scene, entity: Entity, imGuiWindow: *ImGuiWindow) 
 	{
 		delete imGuiWindow~;
 	},
-	::(entity: Entity, imGuiWindow: *ImGuiWindow, scene: Scene) 
+	::(scene: Scene, entity: Entity, imGuiWindow: *ImGuiWindow) 
 	{
 		imGuiWindow.InitVulkan(scene, entity);
 	}

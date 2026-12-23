@@ -2,41 +2,36 @@ package BitSet
 
 import Atomic
 
+itemSize := #sizeof uint;
 bitsInByte := 8;
-initialBytes := 8;
+itemBits := itemSize * bitsInByte;
 
 state BitSet
 {
-	bitCount: uint,
+	itemCount: uint,
 	mem: ?{
-		alloc: ZeroedAllocator<byte>,
-		bytes: [8]byte
+		alloc: ZeroedAllocator<uint>,
+		bytes: uint
 	}
 }
 
 BitSet::()
 {
-	this = BitSet(initialBytes);
+	this = BitSet(itemBits);
 }
 
 BitSet::(count: uint)
 {
-	byteCount := (count + bitsInByte - 1) / bitsInByte;
-
-	this.bitCount = byteCount * bitsInByte;
+	this.itemCount = (count + (itemBits - 1)) / itemBits;
 
 	if (this.IsAllocated())
 	{
-		this.mem.alloc.Alloc(byteCount);
+		this.mem.alloc.Alloc(this.itemCount);
 	}
 	else
 	{
-		byteCount = #sizeof this.mem.bytes;
-		this.bitCount = byteCount * bitsInByte;
-		for (i .. byteCount)
-		{
-			this.mem.bytes[i] = byte(0);
-		}
+		this.itemCount = #sizeof this.mem.bytes / itemSize;
+		this.mem.bytes = uint(0);
 	}
 }
 
@@ -44,8 +39,37 @@ BitSet::delete
 {
 	if (this.IsAllocated())
 	{
-		this.mem.alloc.Dealloc(this.bitCount / bitsInByte);
+		this.mem.alloc.Dealloc(this.itemCount);
 	}
+}
+
+Iterator BitSet::operator::in()
+{
+	return {this.GetMemory(), -1};
+}
+
+bool BitSet::next(it: Iterator)
+{
+	it.index += 1;
+	mem := it.current as *uint;
+	blockIndex := it.index / itemBits;
+	if (blockIndex >= this.itemCount) return false;
+
+	word := mem[blockIndex]~ & (^uint(0) << this.GetBlockOffset(it.index));
+	while (word == uint(0))
+	{
+		blockIndex += 1;
+		if (blockIndex >= this.itemCount) return false;
+		word = mem[blockIndex]~;
+	}
+
+	it.index = blockIndex * itemBits + ctz(word);
+	return true;
+}
+
+uint BitSet::current(it: Iterator)
+{
+	return it.index;
 }
 
 BitSet::Resize(count: uint)
@@ -53,69 +77,80 @@ BitSet::Resize(count: uint)
 	this.CheckResize(count);
 }
 
-bool BitSet::IsAllocated()
+bool BitSet::IsAllocated() =>
 {
-	return this.bitCount / bitsInByte > #sizeof this.mem.bytes;
+	return this.itemCount > 1;
 }
 
-*byte BitSet::GetIndex(index: uint)
+*uint BitSet::GetMemory() =>
 {
+	start := null as *uint;
 	if (this.IsAllocated())
 	{
-		return this.mem.alloc[index];
+		start = this.mem.alloc[0];
+	}
+	else
+	{
+		start = this.mem.bytes@;
 	}
 
-	return this.mem.bytes[index]@;
+	return start;
 }
+
+*uint BitSet::GetBlockPtr(itemIndex: uint)
+{
+	start := this.GetMemory();
+
+	blockOffset := itemIndex / itemBits;
+	return start[blockOffset];
+}
+
+ubyte BitSet::GetBlockOffset(itemIndex: uint) => itemIndex % itemBits;
 
 bool BitSet::operator::[](i: uint)  
 { 
 	if(!this.Inbounds(i)) return false;
-	index := i / bitsInByte;
-	offset := i % bitsInByte;
-	return (this.GetIndex(index)~ >> offset) & 1;
+	block := this.GetBlockPtr(i)~;
+	offset :=  this.GetBlockOffset(i);
+	return (block >> offset) & 1;
 }
 
-bool BitSet::Inbounds(i: uint)
-{
-	return i < this.bitCount;
-}
+bool BitSet::Inbounds(i: uint) => i < this.itemCount * itemBits;
 
 BitSet::CheckResize(i: uint)
 {
 	if(!this.Inbounds(i))
 	{
-		amount := i / bitsInByte;
-		resizedCapacity := (((amount + (initialBytes - 1)) / initialBytes) * initialBytes) * 2;
+		resizedItemCount := Math.Max(this.itemCount * 2, i / itemBits + 1);
 		if (this.IsAllocated())
 		{
-			this.mem.alloc.Resize(resizedCapacity, this.bitCount / bitsInByte);
+			this.mem.alloc.Resize(resizedItemCount, this.itemCount);
 		}
 		else
 		{
-			bytes := this.mem.bytes~;
-			this.mem.alloc.Alloc(resizedCapacity);
-			copy_bytes(this.mem.alloc[0], fixed bytes, #sizeof this.mem.bytes);
+			bytes := this.mem.bytes;
+			this.mem.alloc.Alloc(resizedItemCount);
+			copy_bytes(this.mem.alloc[0], bytes@, #sizeof this.mem.bytes);
 		}
-		this.bitCount = resizedCapacity * bitsInByte;
+
+		this.itemCount = resizedItemCount;
 	}
 }
 
 BitSet::Set(i: uint)
 {
 	this.CheckResize(i);
-	index := i / bitsInByte;
-	offset := i % bitsInByte;
-	this.GetIndex(index)~ = this.GetIndex(index)~ | (1 << offset);
+	block := this.GetBlockPtr(i);
+	offset := this.GetBlockOffset(i);
+	block~ = block~ | (uint(1) << offset);
 }
 
 BitSet::AtomicSet(i: uint)
 {
 	this.CheckResize(i);
-	index := i / bitsInByte;
-	offset := i % bitsInByte;
-	mask := byte(1 << offset);
-	atomicValue := this.GetIndex(index) as *Atomic<byte>;
+	offset := this.GetBlockOffset(i);
+	mask := uint(1) << offset;
+	atomicValue := this.GetBlockPtr(i) as *Atomic<uint>;
 
 	while (1)
 	{
@@ -137,18 +172,17 @@ BitSet::AtomicSet(i: uint)
 BitSet::Clear(i: uint)
 {
 	if(!this.Inbounds(i)) return;
-	index := i / bitsInByte;
-	offset := i % bitsInByte;
-	this.GetIndex(index)~ = this.GetIndex(index)~ &^ (1 << offset);
+	block := this.GetBlockPtr(i);
+	offset := this.GetBlockOffset(i);
+	block~ = block~ &^ (uint(1) << offset);
 }
 
 BitSet::AtomicClear(i: uint)
 {
 	if(!this.Inbounds(i)) return;
-	index := i / bitsInByte;
-	offset := i % bitsInByte;
-	mask := byte(1 << offset);
-	atomicValue := this.GetIndex(index) as *Atomic<byte>;
+	offset := this.GetBlockOffset(i);
+	mask := uint(1) << offset;
+	atomicValue := this.GetBlockPtr(i) as *Atomic<uint>;
 
 	while (1)
 	{
@@ -170,47 +204,42 @@ BitSet::AtomicClear(i: uint)
 BitSet::Toggle(i: uint)
 {
 	this.CheckResize(i);
-	index := i / bitsInByte;
-	offset := i % bitsInByte;
-	this.GetIndex(index)~ = this.GetIndex(index)~ ^ (1 << offset);
+	block := this.GetBlockPtr(i);
+	offset := this.GetBlockOffset(i);
+	block~ = block~ ^ (uint(1) << offset);
 }
 
 BitSet::AtomicToggle(i: uint)
 {
 	this.CheckResize(i);
-	index := i / bitsInByte;
-	offset := i % bitsInByte;
-	atomicValue := this.GetIndex(index) as *Atomic<byte>;
-	atomicValue.XOr(1 << offset);
+	offset := this.GetBlockOffset(i);
+	atomicValue := this.GetBlockPtr(i) as *Atomic<uint>;
+	atomicValue.XOr(uint(1) << offset);
 }
 
 BitSet BitSet::Clone()
 {
-	cloned := BitSet(this.bitCount);
-	byteCount := this.bitCount / bitsInByte;
-	copy_bytes(cloned.GetIndex(0), this.GetIndex(0), byteCount);
+	cloned := BitSet(this.itemCount * itemBits);
+	byteCount := this.itemCount * itemSize;
+	copy_bytes(cloned.GetMemory(), this.GetMemory(), byteCount);
 
 	return cloned;
 }
 
 BitSet::ClearAll()
 {
-	byteCount := this.bitCount / bitsInByte;
-	zero_out_bytes(this.GetIndex(0), byteCount);
+	byteCount := this.itemCount * itemSize;
+	zero_out_bytes(this.GetMemory(), byteCount);
 }
 
-uint BitSet::SetBitsCount()
+uint BitSet::CountOfSetBits()
 {
 	count := uint(0);
-	byteCount := this.bitCount / bitsInByte;
-	for (i .. byteCount)
+	start := this.GetMemory();
+	for (i .. this.itemCount)
 	{
-		value := this.GetIndex(i)~;
-		while (value != byte(0))
-		{
-			value = value & (value - byte(1));
-			count = count + 1;
-		}
+		value := start[i]~;
+		count += popcount(value);
 	}
 
 	return count;

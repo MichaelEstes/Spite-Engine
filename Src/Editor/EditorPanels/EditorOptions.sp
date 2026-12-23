@@ -18,7 +18,7 @@ EditorOptions::delete
 
 editorOptionsComponent := ECS.RegisterComponent<EditorOptions>(
 	ComponentKind.Singleton,
-    ::(entity: Entity, options: *EditorOptions, scene: Scene) {
+    ::(scene: Scene, entity: Entity, options: *EditorOptions) {
         delete options~;
 	}
 );

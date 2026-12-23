@@ -129,6 +129,13 @@ uint32 SparseSet::GetIndex(key: uint32)
 	return this.denseValueArr[index];
 }
 
+ref Value SparseSet::GetUnsafe(key: uint32)
+{
+	index := this.sparseArr[key]~;
+	index -= 1;
+	return this.denseValueArr[index]~;
+}
+
 SparseSet::Remove(key: uint32)
 {
 	index := this.GetIndex(key);

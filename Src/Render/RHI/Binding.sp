@@ -66,7 +66,7 @@ state BindingSetItem
     },
 
     slot: uint32,
-    arrayElement: uint32,
+    index: uint32,
     type: BindingType
 }
 

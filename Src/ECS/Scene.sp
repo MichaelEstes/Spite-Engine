@@ -246,7 +246,7 @@ Scene::SetComponentDirect<Type>(entity: Entity, value: Type, component: Componen
 	}
 
 	this.AddEntityComponent(entity, component);
-	instance.OnComponentEnter(id, entity, inserted, this);
+	instance.OnComponentEnter(id, this, entity, inserted);
 }
 
 Scene::SetComponentUntyped(entity: Entity, data: *any, component: Component)
@@ -282,7 +282,7 @@ Scene::SetComponentUntyped(entity: Entity, data: *any, component: Component)
 	}
 
 	this.AddEntityComponent(entity, component);
-	instance.OnComponentEnter(id, entity, inserted, this);
+	instance.OnComponentEnter(id, this, entity, inserted);
 }
 
 *Type Scene::GetComponent<Type>(entity: Entity)
@@ -389,7 +389,7 @@ Scene::RemoveComponentDirect<Type>(entity: Entity, component: Component)
 			if (componentArrPtr.Has(entityID))
 			{
 				componentData := componentArrPtr.Get(entityID);
-				instance.OnComponentRemove(id, entity, componentData, this);
+				instance.OnComponentRemove(id, this, entity, componentData);
 				componentArrPtr.Remove(entityID);
 			}
 		}
@@ -401,7 +401,7 @@ Scene::RemoveComponentDirect<Type>(entity: Entity, component: Component)
 			if (componentMapPtr.Has(entityID))
 			{
 				componentData := componentMapPtr.Get(entityID);
-				instance.OnComponentRemove(id, entity, componentData, this);
+				instance.OnComponentRemove(id, this, entity, componentData);
 				componentMapPtr.Remove(entityID);
 			}
 		}
@@ -424,7 +424,7 @@ Scene::SetTagComponent(entity: Entity, tagComponent: TagComponent)
 	bitSet.Set(entity.id);
 
 	this.AddEntityTagComponent(entity, tagComponent);
-	instance.OnTagComponentEnter(id, entity, this);
+	instance.OnTagComponentEnter(id, this, entity);
 }
 
 Scene::RemoveTagComponent(entity: Entity, tagComponent: TagComponent)
@@ -437,7 +437,7 @@ Scene::RemoveTagComponent(entity: Entity, tagComponent: TagComponent)
 		bitSet := this.tagComponents.Get(id)
 		bitSet.Clear(entity.id);
 		this.RemoveEntityTagComponent(entity, tagComponent);
-		instance.OnTagComponentRemove(id, entity, this);
+		instance.OnTagComponentRemove(id, this, entity);
 	}
 }
 
@@ -483,7 +483,7 @@ Scene::SetSingleton<Type>(value: Type)
 	component := instance.GetComponent<Type>();
 
 	valuePtr := this.GetSingleton<Type>();
-	instance.OnComponentEnter(component.id, NullEntity, valuePtr, this);
+	instance.OnComponentEnter(component.id, this, NullEntity, valuePtr);
 }
 
 bool Scene::HasSingleton<Type>()
@@ -521,14 +521,14 @@ Scene::DeleteEntities()
 				{
 					componentArr := this.commonComponents.Get(componentID);
 					componentData := componentArr.GetUntyped(entityID, component.size);
-					instance.OnComponentRemove(componentID, entity, componentData, this);
+					instance.OnComponentRemove(componentID, this, entity, componentData);
 					componentArr.Remove(entityID);
 				}
 				case (ComponentKind.Sparse)
 				{
 					componentMap := this.sparseComponents.Get(componentID);
 					componentData := componentMap.GetUntyped(entityID, component.size);
-					instance.OnComponentRemove(componentID, entity, componentData, this);
+					instance.OnComponentRemove(componentID, this, entity, componentData);
 					componentMap.Remove(entityID);
 				}
 			}
@@ -541,7 +541,7 @@ Scene::DeleteEntities()
 			if (bitset[entityID])
 			{
 				bitset.Clear(entityID);
-				instance.OnTagComponentRemove(componentID, entity, this);
+				instance.OnTagComponentRemove(componentID, this, entity);
 			}
 		}
 

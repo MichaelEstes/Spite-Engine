@@ -12,10 +12,10 @@ state PhysicsBody
 
 PhysicsBodyComponent := ECS.RegisterComponent<PhysicsBody>(
 	ComponentKind.Sparse,
-    ::(entity: Entity, box: *PhysicsBody, scene: Scene) {
+    ::(scene: Scene, entity: Entity, box: *PhysicsBody) {
 
 	},
-    ::(entity: Entity, box: *PhysicsBody, scene: Scene) {
+    ::(scene: Scene, entity: Entity, box: *PhysicsBody) {
 
 	}
 );

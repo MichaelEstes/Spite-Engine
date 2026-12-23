@@ -78,6 +78,12 @@ Renderer::(renderPasses: Array<RenderPass>)
     this.renderPasses = renderPasses;
 }
 
+Renderer::(renderPasses: []RenderPass)
+{
+    this.renderPasses.FromBuiltin(renderPasses);
+    this.renderPasses = this.renderPasses.Copy();
+}
+
 Renderer::Destroy()
 {
 
@@ -269,11 +275,11 @@ bool Renderer::Draw(scene: Scene)
 
 RendererComponent := ECS.RegisterComponent<Renderer>(
 	ComponentKind.Sparse
-    ::(entity: Entity, renderer: *Renderer, scene: Scene)
+    ::(scene: Scene, entity: Entity, renderer: *Renderer)
 	{
 		renderer.Destroy();
 	}
-	::(entity: Entity, renderer: *Renderer, scene: Scene)
+	::(scene: Scene, entity: Entity, renderer: *Renderer)
 	{
         InitializeRHIInstance();
 
@@ -289,6 +295,14 @@ RendererComponent := ECS.RegisterComponent<Renderer>(
 
         renderer.CreateCommands();
         renderer.CreateSwapchain();
+
+        for (pass in renderer.renderPasses)
+        {
+            if (pass.Init)
+            {
+                pass.Init(pass, scene, entity, renderer.renderGraph);
+            }
+        }
         renderer.SetupRenderGraph(scene);
 	}
 );

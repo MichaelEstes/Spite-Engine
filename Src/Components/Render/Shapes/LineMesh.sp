@@ -68,7 +68,7 @@ BuildThickLine(entity: Entity, lineMesh: *LineMesh, scene: Scene)
 LineMeshComponent := ECS.RegisterComponent<LineMesh>(
     ComponentKind.Sparse,
     null,
-    ::(entity: Entity, lineMesh: *LineMesh, scene: Scene)
+    ::(scene: Scene, entity: Entity, lineMesh: *LineMesh)
     {
         scene.RemoveComponent<Mesh>(entity);
 

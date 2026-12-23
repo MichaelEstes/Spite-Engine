@@ -31,11 +31,11 @@ state SceneDescParam { sceneDesc: *SceneDesc, scene: *Scene, entity: Entity }
 
 SceneDescComponent := ECS.RegisterComponent<SceneDesc>(
 	ComponentKind.Sparse,
-	::(entity: Entity, sceneDesc: *SceneDesc, scene: Scene) 
+	::(scene: Scene, entity: Entity, sceneDesc: *SceneDesc) 
 	{
 		log "Scene description removed";
 	},
-	::(entity: Entity, sceneDesc: *SceneDesc, scene: Scene) 
+	::(scene: Scene, entity: Entity, sceneDesc: *SceneDesc) 
 	{
 		log "Scene description entered";
 		param := AllocThreadParam<SceneDescParam>();

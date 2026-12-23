@@ -13,10 +13,10 @@ state PhysicsFloor
 
 PhysicsFloorComponent := ECS.RegisterComponent<PhysicsFloor>(
 	ComponentKind.Sparse,
-    ::(entity: Entity, floor: *PhysicsFloor, scene: Scene) {
+    ::(scene: Scene, entity: Entity, floor: *PhysicsFloor) {
 
 	},
-    ::(entity: Entity, floor: *PhysicsFloor, scene: Scene) {
+    ::(scene: Scene, entity: Entity, floor: *PhysicsFloor) {
         halfExtents := Vec3(floor.extents.x, 1.0, floor.extents.y);
 		floor.shape = JPH_BoxShape_Create(halfExtents@, 0.05);
 

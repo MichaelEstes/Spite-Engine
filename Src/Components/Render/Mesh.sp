@@ -69,7 +69,9 @@ state Mesh
 
 	resourceHandle: ResourceHandle,
     defHandle: AssetDefHandle,
-	gpuResourceID: uint32
+    
+	gpuResourceID: uint32,
+    gpuInstanceID: uint32
 }
 
 Mesh::(defHandle: AssetDefHandle)
@@ -110,12 +112,12 @@ Mesh::Init()
 
 MeshComponent := ECS.RegisterComponent<Mesh>(
 	ComponentKind.Common,
-	::(entity: Entity, mesh: *Mesh, scene: Scene)
+	::(scene: Scene, entity: Entity, mesh: *Mesh)
 	{
 		ECS.instance.events.Emit<SceneEntity>(MeshEntityRemovedEvent, SceneEntity(scene@, entity));
 		delete mesh~;
 	}
-	::(entity: Entity, mesh: *Mesh, scene: Scene)
+	::(scene: Scene, entity: Entity, mesh: *Mesh)
 	{
 		ECS.instance.events.Emit<SceneEntity>(MeshEntitySetEvent, SceneEntity(scene@, entity));
 	}

@@ -26,6 +26,7 @@ enum SystemStep: uint16
 enum FrameSystemStep: uint16
 {
 	Start,
+	PreDraw
 	End
 }
 
@@ -53,6 +54,7 @@ state Systems
 	onPostFrame: Array<*System>,
 
 	frameStart: Array<*FrameSystem>,
+	framePreDraw: Array<*FrameSystem>,
 	frameEnd: Array<*FrameSystem>,
 	
 	onStart: Array<*System>,
@@ -86,6 +88,7 @@ state Systems
 	switch (step)
 	{
 		case (FrameSystemStep.Start) stepSystems = this.frameStart@;
+		case (FrameSystemStep.PreDraw) stepSystems = this.framePreDraw@;
 		case (FrameSystemStep.End) stepSystems = this.frameEnd@;
 		default log "Systems::AddFrameSystem Invalid step for frame system";
 	}

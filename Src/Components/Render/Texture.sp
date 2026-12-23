@@ -15,9 +15,9 @@ enum TextureFilter: uint16
 
 enum TextureWrap: uint16
 {
-	Clamp,
+	Repeat,
 	Mirror,
-	Repeat
+	Clamp
 }
 
 state Texture

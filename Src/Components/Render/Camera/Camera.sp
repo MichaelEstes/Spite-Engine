@@ -76,10 +76,10 @@ Vec3 Camera::Forward()
 
 MainCameraComponent := ECS.RegisterComponent<Camera>(
 	ComponentKind.Sparse,
-	::(entity: Entity, camera: *Camera, scene: Scene) {
+	::(scene: Scene, entity: Entity, camera: *Camera) {
 		//log "Removing camera"
 	}
-	::(entity: Entity, camera: *Camera, scene: Scene) {
+	::(scene: Scene, entity: Entity, camera: *Camera) {
 		//log "Setting camera", entity;
 	}
 );
